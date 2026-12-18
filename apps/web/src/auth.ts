@@ -7,7 +7,10 @@ import { Pool } from "@neondatabase/serverless"
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: PostgresAdapter(pool),
+  // @auth/pg-adapter is typed against `pg`'s Pool. The Neon serverless Pool
+  // exposes the same connect()/query() interface at runtime, so the types are
+  // bridged with a cast instead of pulling the `pg` types into this app.
+  adapter: PostgresAdapter(pool as unknown as Parameters<typeof PostgresAdapter>[0]),
   providers: [Google],
   callbacks: {
     async session({ session, user }) {

@@ -5,6 +5,7 @@
   "types": "./src/index.ts",
   "scripts": {
     "generate": "prisma generate",
+    "db:generate": "prisma generate",
     "push": "prisma db push",
     "studio": "prisma studio"
   },
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@types/pg": "^8.20.0",
+    "dotenv": "^16.4.7",
     "prisma": "7.8.0",
     "typescript": "^5.0.0"
   }

@@ -12,8 +12,10 @@ export async function getValidMalToken(userId: string): Promise<string | null> {
 
   if (!credential) return null;
 
-  // Add a 5-minute buffer window to handle unexpected execution delays
-  const isExpired = new Date(Date.now() + 5 * 60 * 1000) >= new Date(credential.expires_at);
+  // Add a 5-minute buffer window to handle unexpected execution delays.
+  // expires_at is nullable in the schema: a missing timestamp is treated as
+  // already expired so the token gets rotated instead of trusted forever.
+  const isExpired = new Date(Date.now() + 5 * 60 * 1000) >= new Date(credential.expires_at ?? 0);
 
   if (!isExpired) {
     return credential.access_token;
@@ -31,7 +33,7 @@ export async function getValidMalToken(userId: string): Promise<string | null> {
         client_id: process.env.MAL_CLIENT_ID!,
         client_secret: process.env.MAL_CLIENT_SECRET || "",
         grant_type: "refresh_token",
-        refresh_token: credential.refresh_token,
+        refresh_token: credential.refresh_token ?? "",
       }),
     });
 
