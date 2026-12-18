@@ -23,8 +23,10 @@ export async function findOrCreateAnimeMapping(query: LookupQuery) {
   const textMatch = await prisma.animeMapping.findFirst({
     where: {
       OR: [
-        { titleRomaji: { equals: query.titleRomaji, mode: "insensitive" } },
-        ...(query.titleEnglish ? [{ titleEnglish: { equals: query.titleEnglish, mode: "insensitive" } }] : []),
+        { titleRomaji: { equals: query.titleRomaji, mode: "insensitive" as const } },
+        ...(query.titleEnglish
+          ? [{ titleEnglish: { equals: query.titleEnglish, mode: "insensitive" as const } }]
+          : []),
       ],
     },
   });

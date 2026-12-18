@@ -1,11 +1,17 @@
 datasource db {
   provider = "postgresql"
-  // url line removed entirely!
+  // url line removed entirely! (the URL now lives in prisma.config.ts)
 }
 
 generator client {
-  provider = "prisma-client-js"
-  // REMOVE any custom 'output' line here if you have one
+  // Prisma 7's default generator. It emits plain TypeScript into this repo
+  // instead of writing into node_modules/.prisma, so `prisma generate` must
+  // run explicitly (wired up as the `db:generate` turbo task).
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "cjs"
+  generatedFileExtension = "ts"
 }
 
 // ... keep your models (User, Profile, etc.) exactly as they were below
