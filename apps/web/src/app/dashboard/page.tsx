@@ -1,99 +1,202 @@
-import { auth } from "@/auth";
+// apps/web/src/app/dashboard/page.tsx
+//
+// Main authenticated dashboard: session header, linked-tracker cards,
+// developer tools (test sync + offline queue playground), and the sync
+// activity feed. Server component — data is fetched at request time.
+import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
-import { Pool } from "@neondatabase/serverless";
+import Image from "next/image";
+import { getConnectedTrackers } from "@/lib/trackers";
+import { getSyncHistorySafe } from "@/lib/sync-history";
+import { listResolved } from "@/lib/sync-queue";
 import { TestSyncButton } from "./test-button";
+import { QueuePlayground } from "./components/QueuePlayground";
+import SyncActivityFeed from "@/components/SyncActivityFeed";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// The two trackers whose OAuth flows are fully wired in this repo.
+// (Kitsu/Simkl/etc. land with their adapters — see packages/sync-core.)
+const TRACKERS = [
+  {
+    platform: "anilist",
+    name: "AniList",
+    initials: "AL",
+    accent: "bg-indigo-600",
+    connectHref: "/api/connect/anilist",
+  },
+  {
+    platform: "myanimelist",
+    name: "MyAnimeList",
+    initials: "MAL",
+    accent: "bg-blue-700",
+    connectHref: "/api/connect/myanimelist",
+  },
+] as const;
 
-async function getConnectedTrackers(userId: string) {
-  const result = await pool.query(
-    'SELECT platform, username FROM tracker_credentials WHERE "userId" = $1',
-    [userId]
-  );
-  return result.rows;
+// Server action: invalidate the session and return to the landing page.
+async function handleSignOut() {
+  "use server";
+  await signOut({ redirectTo: "/" });
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  // Next 15+ exposes searchParams as a Promise in server components.
+  searchParams: Promise<{ connected?: string }>;
+}) {
   const session = await auth();
 
+  // Unauthenticated visitors get sent to the landing page (which offers
+  // the Google sign-in).
   if (!session) {
     redirect("/");
   }
 
-  const trackers = await getConnectedTrackers(session.user?.id as string);
-  const isAniListConnected = trackers.some((t) => t.platform === "anilist");
-  const aniListUsername = trackers.find((t) => t.platform === "anilist")?.username;
+  const userId = session.user?.id;
+  if (!userId) {
+    // Session exists but carries no user id (rare adapter/cookie edge case):
+    // treat as signed out rather than rendering a broken dashboard.
+    redirect("/");
+  }
+
+  // Unified read (raw SQL with Prisma fallback — see lib/trackers.ts),
+  // plus server-side initial data for the feed and queue widgets so both
+  // render fully on first paint (no fetch-in-effect on the client).
+  const [trackers, history] = await Promise.all([
+    getConnectedTrackers(userId),
+    getSyncHistorySafe(userId),
+  ]);
+  const connectedSet = new Set(trackers.map((t) => t.platform));
+  const usernameFor = (platform: string) =>
+    trackers.find((t) => t.platform === platform)?.username;
+  const initialResolved = listResolved(userId);
+
+  // ?connected=<platform> is appended by OAuth callbacks after a successful
+  // link — surface a confirmation banner for it.
+  const { connected } = await searchParams;
+  const justConnected =
+    connected && TRACKERS.some((t) => t.platform === connected)
+      ? TRACKERS.find((t) => t.platform === connected)!
+      : null;
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 p-8">
+    <div className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
-        <header className="flex justify-between items-center border-b border-gray-800 pb-6 mb-8">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Otaku Sync Dashboard</h1>
-            <p className="text-gray-400 mt-1">Logged in as {session.user?.name}</p>
+        {/* ── Header ─────────────────────────────────────────────── */}
+        <header className="flex flex-wrap justify-between items-center gap-4 border-b border-gray-800 pb-6 mb-6 sm:mb-8">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
+              Otaku Sync Dashboard
+            </h1>
+            <p className="text-gray-400 mt-1 text-sm sm:text-base truncate">
+              Logged in as {session.user?.name ?? "unknown user"}
+            </p>
           </div>
-          {session.user?.image && (
-            <img 
-              src={session.user.image} 
-              alt="Avatar" 
-              className="w-12 h-12 rounded-full border border-gray-700 shadow-sm" 
-            />
-          )}
+
+          <div className="flex items-center gap-3">
+            {/* Sign-out: server action posted via a plain form */}
+            <form action={handleSignOut}>
+              <button
+                type="submit"
+                className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+              >
+                Sign out
+              </button>
+            </form>
+
+            {session.user?.image && (
+              <Image
+                src={session.user.image}
+                alt="Your avatar"
+                width={48}
+                height={48}
+                priority
+                className="w-12 h-12 rounded-full border border-gray-700 shadow-sm bg-gray-900"
+              />
+            )}
+          </div>
         </header>
 
-        <section className="bg-gray-900 border border-gray-800 rounded-xl p-6 shadow-xl shadow-black/20">
-          <h2 className="text-xl font-semibold mb-4 text-gray-200">Linked Trackers</h2>
+        {/* ── OAuth success banner ───────────────────────────────── */}
+        {justConnected && (
+          <div
+            role="status"
+            className="mb-6 flex items-center gap-3 bg-emerald-950/60 border border-emerald-800 text-emerald-300 px-4 py-3 rounded-lg text-sm"
+          >
+            <span aria-hidden className="text-base">✅</span>
+            <span>
+              <strong>{justConnected.name}</strong> connected successfully —
+              progress sync is now enabled for this account.
+            </span>
+          </div>
+        )}
+
+        {/* ── Linked trackers ────────────────────────────────────── */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 shadow-xl shadow-black/20 mb-6">
+          <h2 className="text-xl font-semibold mb-2 text-gray-200">
+            Linked Trackers
+          </h2>
           <p className="text-sm text-gray-400 mb-6">
-            Connect your services to synchronize your streaming and reading history across platforms automatically.
+            Connect your services to synchronize your streaming and reading
+            history across platforms automatically.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* AniList Integration Block */}
-            <div className="flex items-center justify-between p-4 bg-gray-950 border border-gray-800 rounded-lg">
-              <div className="flex items-center space-x-4">
-                <div className="w-12 h-12 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-white shadow-md">
-                  AL
-                </div>
-                <div>
-                  <h3 className="font-medium text-gray-200">AniList</h3>
-                  <p className="text-sm text-gray-400">
-                    {isAniListConnected ? `Connected as ${aniListUsername}` : "Not Connected"}
-                  </p>
-                </div>
-              </div>
-              
-              {isAniListConnected ? (
-                <span className="text-xs font-bold text-green-400 bg-green-950 border border-green-800 px-3 py-1.5 rounded-full">
-                  Active
-                </span>
-              ) : (
-                <a 
-                  href="/api/connect/anilist" 
-                  className="text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-lg transition-colors shadow-md"
-                >
-                  Connect
-                </a>
-              )}
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {TRACKERS.map((tracker) => {
+              const isConnected = connectedSet.has(tracker.platform);
+              const username = usernameFor(tracker.platform);
 
-            {/* MyAnimeList (MAL) Placeholder */}
-            <div className="flex items-center justify-between p-4 bg-gray-950 border border-gray-800 opacity-50 rounded-lg">
-              <div className="flex items-center space-x-4">
-                <div className="w-12 h-12 bg-blue-900 rounded-lg flex items-center justify-center font-bold text-white">
-                  MAL
+              return (
+                <div
+                  key={tracker.platform}
+                  className="flex items-center justify-between gap-3 p-4 bg-gray-950 border border-gray-800 rounded-lg"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div
+                      className={`w-12 h-12 ${tracker.accent} rounded-lg flex items-center justify-center font-bold text-white shadow-md shrink-0`}
+                      aria-hidden
+                    >
+                      {tracker.initials}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-medium text-gray-200">
+                        {tracker.name}
+                      </h3>
+                      <p className="text-sm text-gray-400 truncate">
+                        {isConnected
+                          ? `Connected as ${username ?? "user"}`
+                          : "Not connected"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isConnected ? (
+                    <span className="text-xs font-bold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1.5 rounded-full shrink-0">
+                      Active
+                    </span>
+                  ) : (
+                    // Plain <a> on purpose: these routes redirect to external
+                    // OAuth providers, so they must leave the Next router
+                    // (never <Link> — see the RSC fetch rule).
+                    <a
+                      href={tracker.connectHref}
+                      className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white px-5 py-2 rounded-lg transition-colors shadow-md shrink-0 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    >
+                      Connect
+                    </a>
+                  )}
                 </div>
-                <div>
-                  <h3 className="font-medium text-gray-200">MyAnimeList</h3>
-                  <p className="text-sm text-gray-400">Coming Soon</p>
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
-          {/* Render the Webhook Tester if AniList is connected */}
-          <TestSyncButton isConnected={isAniListConnected} />
-
+          {/* Developer tools: webhook simulator (AniList) + offline queue */}
+          <TestSyncButton isConnected={connectedSet.has("anilist")} />
+          <QueuePlayground initialResolved={initialResolved} />
         </section>
+
+        {/* ── Sync history feed ──────────────────────────────────── */}
+        <SyncActivityFeed initialActivities={history} />
       </div>
     </div>
   );

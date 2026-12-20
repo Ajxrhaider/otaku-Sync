@@ -1,34 +1,91 @@
 // apps/web/src/app/page.tsx
-import { signIn, auth } from "@/auth"
-import { redirect } from "next/navigation"
+//
+// Public landing page. Signed-out visitors see the product pitch and the
+// Google sign-in button; anyone with an active session is bounced straight
+// to /dashboard so the page doubles as a clean entry point for the app.
+import { signIn, auth } from "@/auth";
+import { redirect } from "next/navigation";
+
+// Feature highlights rendered on the landing card. Kept as data so copy
+// changes never touch markup structure.
+const FEATURES = [
+  {
+    title: "Ten trackers, one hub",
+    body: "AniList, MyAnimeList, Kitsu, Simkl, Shikimori, and more — connect them once and keep them in step.",
+  },
+  {
+    title: "Offline-first",
+    body: "Log episodes and chapters from your phone or desktop without a connection; changes reconcile by timestamp when you're back online.",
+  },
+  {
+    title: "Conflict-safe",
+    body: "Per-field merge rules mean a chapter update on mobile never clobbers an episode update on desktop.",
+  },
+] as const;
 
 export default async function Home() {
-  const session = await auth()
+  const session = await auth();
 
-  // If the user is already logged in, automatically push them to the dashboard
+  // Already signed in? Skip the pitch and go straight to the dashboard.
   if (session) {
-    redirect("/dashboard")
+    redirect("/dashboard");
   }
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-gray-950 text-gray-100 p-4">
-      <div className="text-center max-w-md bg-gray-900 border border-gray-800 p-8 rounded-2xl shadow-xl">
-        <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-blue-500 to-indigo-400 bg-clip-text text-transparent mb-2">
+      <div className="text-center max-w-md w-full bg-gray-900 border border-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
+        {/* Brand wordmark — indigo gradient per the design system */}
+        <h1 className="text-4xl font-display font-extrabold tracking-tight bg-gradient-to-r from-indigo-500 to-indigo-400 bg-clip-text text-transparent mb-2">
           Otaku Sync
         </h1>
         <p className="text-gray-400 text-sm mb-8">
-          Synchronize your anime watching and manga reading progress across every platform seamlessly.
+          Synchronize your anime watching and manga reading progress across
+          every platform seamlessly.
         </p>
-        
-        <form action={async () => {
-          "use server"
-          await signIn("google")
-        }}>
-          <button className="w-full flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-blue-900/30">
+
+        {/* Feature highlights — quick value prop above the fold */}
+        <ul className="space-y-3 text-left mb-8">
+          {FEATURES.map((feature) => (
+            <li
+              key={feature.title}
+              className="flex gap-3 items-start bg-gray-950/60 border border-gray-800 rounded-lg p-3"
+            >
+              {/* Accent dot — emerald is the design-system accent color */}
+              <span
+                aria-hidden
+                className="mt-1.5 w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-200">
+                  {feature.title}
+                </span>
+                <span className="block text-xs text-gray-500 mt-0.5">
+                  {feature.body}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {/* Google sign-in — server action, redirects straight into NextAuth */}
+        <form
+          action={async () => {
+            "use server";
+            await signIn("google");
+          }}
+        >
+          <button
+            type="submit"
+            className="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+          >
             <span>Sign in with Google</span>
           </button>
         </form>
+
+        <p className="text-xs text-gray-600 mt-4">
+          Free and open source · Works on desktop and mobile viewports
+        </p>
       </div>
     </main>
-  )
+  );
 }

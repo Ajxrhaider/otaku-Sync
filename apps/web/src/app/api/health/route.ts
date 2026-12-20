@@ -1,0 +1,40 @@
+// apps/web/src/app/api/health/route.ts
+//
+// Liveness/readiness endpoint (voix-erp-style health contract):
+//   200 + { status: "ok" }        → process up AND database reachable
+//   200 + { status: "degraded" }  → process up, database unreachable
+// Never exposes env values, connection strings, or stack traces — safe to
+// probe from uptime monitors and Vercel deployment checks.
+import { NextResponse } from "next/server";
+import { prisma } from "@otaku-sync/db";
+
+export const dynamic = "force-dynamic"; // never cached by the router
+
+export async function GET() {
+  const started = process.hrtime.bigint();
+
+  // Probe the database with a trivial query; failures degrade the report
+  // instead of throwing (the point of a health check is to answer, not to
+  // crash like the thing it monitors).
+  let database: "up" | "down" = "down";
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    database = "up";
+  } catch {
+    database = "down";
+  }
+
+  const latencyMs = Number(process.hrtime.bigint() - started) / 1e6;
+
+  return NextResponse.json(
+    {
+      status: database === "up" ? "ok" : "degraded",
+      service: "otaku-sync-web",
+      database,
+      latencyMs: Math.round(latencyMs * 10) / 10,
+      uptimeSec: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    },
+    { status: 200, headers: { "Cache-Control": "no-store" } },
+  );
+}

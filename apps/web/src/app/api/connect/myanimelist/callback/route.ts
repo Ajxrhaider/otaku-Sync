@@ -12,16 +12,15 @@ export async function GET(request: NextRequest) {
   const savedState = cookieStore.get("mal_oauth_state")?.value;
   const codeVerifier = cookieStore.get("mal_oauth_verifier")?.value;
 
-  // --- DEBUGGING LOG: This will print in your terminal so we know what failed ---
-  console.log("MAL OAUTH HANDSHAKE CHECK:", { 
-    hasCode: !!code, 
-    urlState: state, 
-    cookieState: savedState, 
-    hasVerifier: !!codeVerifier 
+  // Validate integrity of the handoff BEFORE deleting cookies.
+  // (Deliberately logs only booleans — never state/verifier values.)
+  console.info("[connect/myanimelist] handshake check:", {
+    hasCode: Boolean(code),
+    stateMatches: Boolean(state && savedState && state === savedState),
+    hasVerifier: Boolean(codeVerifier),
   });
 
-  // Validate integrity of the handoff BEFORE deleting cookies
-  if (!code || !state || state !== savedState || !codeVerifier) {
+  if (!code || !state || !savedState || !codeVerifier || state !== savedState) {
     return NextResponse.json(
       { error: "OAuth flow interrupted: token verification or state validation failed." },
       { status: 400 }

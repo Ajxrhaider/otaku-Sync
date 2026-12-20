@@ -1,102 +1,224 @@
-import Image, { type ImageProps } from "next/image";
-import { Button } from "@repo/ui/button";
-import styles from "./page.module.css";
+// apps/docs/app/page.tsx
+//
+// Otaku Sync documentation home — replaces the Turborepo template landing
+// with real project docs: quickstart, command reference, monorepo map,
+// environment variables, API surface, and the rules that keep contributions
+// consistent (Prisma 7, RSC redirect rule, design system).
 
-type Props = Omit<ImageProps, "src"> & {
-  srcLight: string;
-  srcDark: string;
-};
+const COMMANDS: Array<{ cmd: string; what: string }> = [
+  { cmd: "pnpm install", what: "Install every workspace dependency" },
+  { cmd: "pnpm preflight", what: "Preflight check: env vars, generated client, Node version" },
+  { cmd: "pnpm db:generate", what: "Regenerate the Prisma 7 client (auto-runs inside dev/build)" },
+  { cmd: "pnpm dev", what: "Run all apps (web on :3000, docs on :3001)" },
+  { cmd: "pnpm check-types", what: "Type-check every workspace with TypeScript" },
+  { cmd: "pnpm test", what: "Run the test suites (node:test — sync-core has 23 specs)" },
+  { cmd: "pnpm lint", what: "ESLint across the monorepo" },
+  { cmd: "pnpm build", what: "Production build for every app and package" },
+  { cmd: "pnpm db:push --filter @otaku-sync/db", what: "Push schema.prisma changes to Postgres (run only when the schema changes)" },
+];
 
-const ThemeImage = (props: Props) => {
-  const { srcLight, srcDark, ...rest } = props;
+const ENV_VARS: Array<{ key: string; purpose: string }> = [
+  { key: "NEXT_PUBLIC_APP_URL", purpose: "Public origin — used to build OAuth redirect URIs" },
+  { key: "AUTH_SECRET", purpose: "NextAuth session signing key (openssl rand -base64 32)" },
+  { key: "DATABASE_URL", purpose: "Postgres connection string (Neon or local)" },
+  { key: "AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET", purpose: "Google sign-in OAuth client" },
+  { key: "ANILIST_CLIENT_ID / ANILIST_CLIENT_SECRET", purpose: "AniList connect flow" },
+  { key: "MAL_CLIENT_ID / MAL_CLIENT_SECRET / MAL_REDIRECT_URI", purpose: "MyAnimeList connect flow (PKCE)" },
+];
 
-  return (
-    <>
-      <Image {...rest} src={srcLight} className="imgLight" />
-      <Image {...rest} src={srcDark} className="imgDark" />
-    </>
-  );
-};
+const ROUTES: Array<{ route: string; purpose: string }> = [
+  { route: "GET /", purpose: "Landing page (signed-in users bounce to /dashboard)" },
+  { route: "GET /dashboard", purpose: "Linked trackers, developer tools, sync audit feed" },
+  { route: "GET /api/health", purpose: "Liveness/readiness probe (200 ok | 200 degraded)" },
+  { route: "GET /api/auth/session", purpose: "Session snapshot for the client" },
+  { route: "GET /api/credentials", purpose: "Linked trackers for the signed-in user" },
+  { route: "POST /api/sync", purpose: "Webhook-style episode push to AniList (extension)" },
+  { route: "GET /api/sync/history", purpose: "10 most recent SyncActivity rows" },
+  { route: "GET|POST|DELETE /api/sync/queue", purpose: "Offline queue demo (sync-core validation + resolution)" },
+  { route: "GET /api/connect/anilist[/callback]", purpose: "AniList OAuth start / exchange" },
+  { route: "GET /api/connect/myanimelist[/callback]", purpose: "MyAnimeList OAuth start / exchange (state + PKCE)" },
+];
 
 export default function Home() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <ThemeImage
-          className={styles.logo}
-          srcLight="turborepo-dark.svg"
-          srcDark="turborepo-light.svg"
-          alt="Turborepo logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>apps/docs/app/page.tsx</code>
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+    <main style={{ maxWidth: 860, margin: "0 auto", padding: "2.5rem 1.25rem", lineHeight: 1.6 }}>
+      <header style={{ borderBottom: "1px solid #e5e7eb", paddingBottom: "1.25rem", marginBottom: "2rem" }}>
+        <h1 style={{ fontSize: "2rem", fontWeight: 800, letterSpacing: "-0.02em" }}>
+          Otaku Sync — Documentation
+        </h1>
+        <p style={{ color: "#6b7280", marginTop: ".35rem" }}>
+          Cross-platform anime &amp; manga progress synchronization. Monorepo:
+          Next.js 16 · Prisma 7 · Turborepo 2 · pnpm.
+        </p>
+      </header>
 
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new/clone?demo-description=Learn+to+implement+a+monorepo+with+a+two+Next.js+sites+that+has+installed+three+local+packages.&demo-image=%2F%2Fimages.ctfassets.net%2Fe5382hct74si%2F4K8ZISWAzJ8X1504ca0zmC%2F0b21a1c6246add355e55816278ef54bc%2FBasic.png&demo-title=Monorepo+with+Turborepo&demo-url=https%3A%2F%2Fexamples-basic-web.vercel.sh%2F&from=templates&project-name=Monorepo+with+Turborepo&repository-name=monorepo-turborepo&repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fturborepo%2Ftree%2Fmain%2Fexamples%2Fbasic&root-directory=apps%2Fdocs&skippable-integrations=1&teamSlug=vercel&utm_source=create-turbo"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://turborepo.dev/docs?utm_source"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
-        </div>
-        <Button appName="docs" className={styles.secondary}>
-          Open alert
-        </Button>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://vercel.com/templates?search=turborepo&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://turborepo.dev?utm_source=create-turbo"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to turborepo.dev →
-        </a>
+      {/* ── Quickstart ─────────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>Quickstart</h2>
+        <ol style={{ paddingLeft: "1.25rem" }}>
+          <li>
+            <code>pnpm install</code> — install workspace dependencies.
+          </li>
+          <li>
+            <code>cp apps/web/.env.example apps/web/.env.local</code> — then fill
+            in real values.
+          </li>
+          <li>
+            <code>pnpm preflight</code> — verifies env vars, the generated Prisma
+            client, and your Node version.
+          </li>
+          <li>
+            <code>pnpm dev</code> — web on <code>:3000</code>, docs on{" "}
+            <code>:3001</code>.
+          </li>
+        </ol>
+      </section>
+
+      {/* ── Commands ───────────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>Commands</h2>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".92rem" }}>
+          <thead>
+            <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+              <th style={{ padding: ".4rem 0", width: "45%" }}>Command</th>
+              <th style={{ padding: ".4rem 0" }}>What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COMMANDS.map((row) => (
+              <tr key={row.cmd} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                <td style={{ padding: ".45rem 0" }}>
+                  <code>{row.cmd}</code>
+                </td>
+                <td style={{ padding: ".45rem 0", color: "#374151" }}>{row.what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {/* ── Monorepo map ───────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>Monorepo map</h2>
+        <ul style={{ paddingLeft: "1.25rem" }}>
+          <li>
+            <code>apps/web</code> — the product: dashboard, OAuth flows, sync
+            API routes.
+          </li>
+          <li>
+            <code>apps/docs</code> — this documentation site.
+          </li>
+          <li>
+            <code>apps/extension</code> — Plasmo-based browser extension
+            (DOM/cookie bridges for sites without APIs).
+          </li>
+          <li>
+            <code>packages/sync-core</code> — shared domain core: platform
+            types, timestamp-driven per-field conflict resolution, zod
+            schemas, adapter registry (23 node:test specs).
+          </li>
+          <li>
+            <code>packages/db</code> — Prisma 7 schema + generated client
+            (provider <code>prisma-client</code>, output{" "}
+            <code>src/generated/prisma</code>).
+          </li>
+          <li>
+            <code>packages/ui</code>, <code>packages/eslint-config</code>,{" "}
+            <code>packages/typescript-config</code> — shared tooling.
+          </li>
+        </ul>
+      </section>
+
+      {/* ── Environment ────────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>
+          Environment variables
+        </h2>
+        <p style={{ color: "#6b7280", marginBottom: ".75rem" }}>
+          Full template: <code>apps/web/.env.example</code>. Never commit real
+          values.
+        </p>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".92rem" }}>
+          <thead>
+            <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+              <th style={{ padding: ".4rem 0", width: "45%" }}>Key</th>
+              <th style={{ padding: ".4rem 0" }}>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ENV_VARS.map((row) => (
+              <tr key={row.key} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                <td style={{ padding: ".45rem 0" }}>
+                  <code>{row.key}</code>
+                </td>
+                <td style={{ padding: ".45rem 0", color: "#374151" }}>{row.purpose}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {/* ── API surface ────────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>API surface</h2>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".92rem" }}>
+          <thead>
+            <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+              <th style={{ padding: ".4rem 0", width: "45%" }}>Route</th>
+              <th style={{ padding: ".4rem 0" }}>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ROUTES.map((row) => (
+              <tr key={row.route} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                <td style={{ padding: ".45rem 0" }}>
+                  <code>{row.route}</code>
+                </td>
+                <td style={{ padding: ".45rem 0", color: "#374151" }}>{row.purpose}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {/* ── House rules ────────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.35rem", fontWeight: 700, marginBottom: ".6rem" }}>
+          House rules
+        </h2>
+        <ul style={{ paddingLeft: "1.25rem" }}>
+          <li>
+            <strong>Prisma 7 only.</strong> Pins stay on 7.x — npm{" "}
+            <code>latest</code> may point at an 8.x RC. Docs:{" "}
+            <code>prisma.io/orm/v7</code>.
+          </li>
+          <li>
+            <strong>OAuth redirects use plain &lt;a&gt;</strong> (or{" "}
+            <code>window.location</code>) — never <code>next/link</code>, which
+            fetches an RSC payload the provider can&apos;t serve.
+          </li>
+          <li>
+            <strong>Shared behaviour lives in packages</strong> (sync-core), not
+            duplicated per app — mirrors the voix-erp &quot;shared modules so
+            behaviour cannot drift&quot; rule.
+          </li>
+          <li>
+            <strong>Design system:</strong> primary{" "}
+            <code>#6366f1 / #4f46e5</code> (indigo), accent{" "}
+            <code>#10b981</code> (emerald), Space Grotesk headings, Inter body,
+            dark-first UI.
+          </li>
+          <li>
+            <strong>Errors:</strong> log internals server-side, return generic
+            messages to clients — never leak <code>error.message</code>.
+          </li>
+        </ul>
+      </section>
+
+      <footer style={{ borderTop: "1px solid #e5e7eb", paddingTop: "1rem", color: "#9ca3af", fontSize: ".85rem" }}>
+        Otaku Sync · zero-cost hosting on Vercel free tier · docs generated for
+        the 2026-12 codebase state.
       </footer>
-    </div>
+    </main>
   );
 }

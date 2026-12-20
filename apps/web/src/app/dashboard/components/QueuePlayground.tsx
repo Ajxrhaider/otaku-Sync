@@ -1,0 +1,208 @@
+// apps/web/src/app/dashboard/components/QueuePlayground.tsx
+//
+// Interactive demo of the offline-first sync queue from
+// @otaku-sync/sync-core: submit progress mutations the way a mobile or
+// desktop client would while offline, then watch the timestamp-driven
+// per-field conflict resolution reconcile them.
+//
+// The initial resolved view arrives as PROPS from the dashboard server
+// component (which reads the same in-memory store the API route writes to),
+// so mounting needs no fetch-in-effect. Subsequent actions re-query
+// GET /api/sync/queue from the browser. Storage contract for the queue
+// itself: in-memory per instance — see lib/sync-queue.ts.
+"use client";
+
+import { useState } from "react";
+import {
+  PLATFORMS,
+  type Platform,
+  type ResolvedProgress,
+} from "@otaku-sync/sync-core";
+
+export function QueuePlayground({
+  initialResolved,
+}: {
+  initialResolved: ResolvedProgress[];
+}) {
+  const [resolved, setResolved] = useState<ResolvedProgress[]>(initialResolved);
+  const [status, setStatus] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Form state — defaults create a realistic first mutation.
+  const [platform, setPlatform] = useState<Platform>("anilist");
+  const [externalId, setExternalId] = useState("16498");
+  const [kind, setKind] = useState<"anime" | "manga">("anime");
+  const [episode, setEpisode] = useState(1);
+  const [chapter, setChapter] = useState(42);
+
+  // Pull the latest resolved view after an action (browser-side refresh).
+  const refresh = async () => {
+    try {
+      const res = await fetch("/api/sync/queue");
+      if (res.ok) {
+        const data = await res.json();
+        setResolved(Array.isArray(data.resolved) ? data.resolved : []);
+      }
+    } catch (err) {
+      console.error("[QueuePlayground] refresh failed:", err);
+    }
+  };
+
+  // POST a mutation built exactly like a real offline-queue entry.
+  const submit = async (set: Record<string, number>) => {
+    setSubmitting(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/sync/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: crypto.randomUUID(),
+          platform,
+          externalId,
+          kind,
+          surface: "web",
+          // Real clients stamp the moment the edit happened on-device;
+          // this playground stamps "now" so the latest submit wins.
+          updatedAt: new Date().toISOString(),
+          set,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        setStatus("Mutation queued and resolved ✓");
+        await refresh();
+      } else {
+        // Zod validation errors come back as a readable message.
+        setStatus(data?.error ?? `Rejected (HTTP ${res.status}).`);
+      }
+    } catch (err) {
+      setStatus("Network error — mutation not sent.");
+      console.error("[QueuePlayground] submit failed:", err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mt-8 pt-6 border-t border-gray-800">
+      <h3 className="text-lg font-medium text-gray-200 mb-2">
+        Offline Queue Playground
+      </h3>
+      <p className="text-sm text-gray-400 mb-4">
+        Queue a progress mutation like an offline device would — the resolver
+        merges per field by timestamp (later write wins per field, never per
+        record). Try queuing a <em>chapter</em> update and an{" "}
+        <em>episode</em> update back-to-back: both survive.
+      </p>
+
+      {/* Mutation builder — compact grid that stacks on mobile */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Platform
+          <select
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value as Platform)}
+            className="bg-gray-950 border border-gray-800 text-gray-200 rounded-lg px-2 py-2 text-sm"
+          >
+            {PLATFORMS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Media ID
+          <input
+            value={externalId}
+            onChange={(e) => setExternalId(e.target.value)}
+            inputMode="numeric"
+            className="bg-gray-950 border border-gray-800 text-gray-200 rounded-lg px-2 py-2 text-sm"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Kind
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "anime" | "manga")}
+            className="bg-gray-950 border border-gray-800 text-gray-200 rounded-lg px-2 py-2 text-sm"
+          >
+            <option value="anime">anime</option>
+            <option value="manga">manga</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Episode
+          <input
+            type="number"
+            min={1}
+            value={episode}
+            onChange={(e) => setEpisode(Number(e.target.value))}
+            className="bg-gray-950 border border-gray-800 text-gray-200 rounded-lg px-2 py-2 text-sm"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+          Chapter
+          <input
+            type="number"
+            min={1}
+            value={chapter}
+            onChange={(e) => setChapter(Number(e.target.value))}
+            className="bg-gray-950 border border-gray-800 text-gray-200 rounded-lg px-2 py-2 text-sm"
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-3 mb-4">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => submit({ episode })}
+          className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-950 disabled:text-gray-500 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+        >
+          Queue episode {episode}
+        </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => submit({ chapter })}
+          className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-950 disabled:text-gray-500 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+        >
+          Queue chapter {chapter}
+        </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={async () => {
+            await fetch("/api/sync/queue", { method: "DELETE" });
+            setStatus("Queue cleared.");
+            await refresh();
+          }}
+          className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold px-4 py-2 rounded-lg border border-gray-700 transition-colors"
+        >
+          Clear queue
+        </button>
+      </div>
+
+      {status && (
+        <p className="text-xs text-gray-400 mb-3" role="status">
+          {status}
+        </p>
+      )}
+
+      {/* Resolved state readout */}
+      {resolved.length === 0 ? (
+        <p className="text-xs text-gray-600">Queue is empty.</p>
+      ) : (
+        <pre className="text-xs bg-gray-950 border border-gray-800 rounded-lg p-3 overflow-x-auto text-emerald-300">
+          {JSON.stringify(resolved, null, 2)}
+        </pre>
+      )}
+    </div>
+  );
+}

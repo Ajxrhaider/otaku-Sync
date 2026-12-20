@@ -1,6 +1,12 @@
+// apps/web/src/app/api/sync/history/route.ts
+//
+// GET /api/sync/history — the 10 most recent SyncActivity rows for the
+// signed-in user (drives the dashboard's Sync Audit Trail feed refresh).
+// The query itself lives in lib/sync-history.ts so the server component and
+// this route share one implementation.
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { prisma } from "@otaku-sync/db";
+import { getSyncHistory } from "@/lib/sync-history";
 
 export async function GET() {
   const session = await auth();
@@ -10,14 +16,13 @@ export async function GET() {
   }
 
   try {
-    const history = await prisma.syncActivity.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: "desc" },
-      take: 10, // Keep the feed snappy by loading the 10 most recent changes
-    });
-
+    const history = await getSyncHistory(session.user.id);
     return NextResponse.json(history);
-  } catch (error) {
-    return NextResponse.json({ error: "Failed to pull history logs" }, { status: 500 });
+  } catch {
+    // Details already logged inside getSyncHistory; never echo internals.
+    return NextResponse.json(
+      { error: "Failed to pull history logs" },
+      { status: 500 },
+    );
   }
 }
