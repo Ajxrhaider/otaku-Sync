@@ -41,3 +41,5 @@ yarn-error.log*
 .DS_Store
 *.pem
 .env*
+# env templates are committed (e.g. apps/web/.env.example)
+!.env.example
