@@ -1,0 +1,64 @@
+# .github/workflows/ci.yml
+#
+# Narrow CI gates — philosophy adopted from voix-erp's ci.yml: run fast checks
+# that catch cheap-to-make, expensive-to-late mistakes (types, lint, tests,
+# build). Browser e2e stays local/release-only; this workflow runs on PRs to
+# main and pushes to main, with minimal token permissions.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least-privilege token: CI never needs write access.
+permissions:
+  contents: read
+
+# One run per ref; superseded runs are cancelled to keep queues short.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: typecheck · lint · test · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # pnpm version comes from the root "packageManager" field — no drift.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Preflight (env checks skipped via --ci: CI has no .env secrets for
+      # this repo). Catches broken toolchains before the expensive steps.
+      - name: Preflight
+        run: node scripts/doctor.mjs --ci
+
+      - name: Type-check
+        run: pnpm check-types
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      # Fonts are self-hosted (fontsource), so the build needs no network
+      # beyond npm — it passes in restricted environments too.
+      - name: Build
+        run: pnpm build

@@ -14,7 +14,7 @@ const COMMANDS: Array<{ cmd: string; what: string }> = [
   { cmd: "pnpm test", what: "Run the test suites (node:test — sync-core has 23 specs)" },
   { cmd: "pnpm lint", what: "ESLint across the monorepo" },
   { cmd: "pnpm build", what: "Production build for every app and package" },
-  { cmd: "pnpm db:push --filter @otaku-sync/db", what: "Push schema.prisma changes to Postgres (run only when the schema changes)" },
+  { cmd: "pnpm --filter @otaku-sync/db push", what: "Push schema.prisma changes to Postgres (run only when the schema changes)" },
 ];
 
 const ENV_VARS: Array<{ key: string; purpose: string }> = [

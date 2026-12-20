@@ -17,6 +17,7 @@ import { auth } from "@/auth";
 import { prisma } from "@otaku-sync/db";
 import { getAccessToken } from "@/lib/trackers";
 import { findAnimeMappingByPlatform } from "@/lib/mapping-resolver";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 // Helper for CORS headers. `*` is acceptable here because the route
 // requires a session cookie (SameSite=Lax → never sent cross-site) and we
@@ -63,6 +64,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401, headers: corsHeaders },
+      );
+    }
+
+    // Bounded request rate per user (voix-style limits): 30 pushes/minute —
+    // protects the mapping DB and AniList quota from runaway clients.
+    const limit = rateLimit(`sync:${session.user.id}`, 30, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many sync requests — slow down." },
+        {
+          status: 429,
+          headers: { ...corsHeaders, "Retry-After": String(limit.retryAfterSec) },
+        },
       );
     }
 
@@ -176,7 +190,12 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     // Never echo internals to the client — log them for operators instead.
-    console.error("[sync] unexpected failure:", error);
+    // The x-request-id header (set by middleware) correlates this log line
+    // with what the client received.
+    console.error(
+      `[sync] unexpected failure (req ${request.headers.get("x-request-id") ?? "?"}):`,
+      error,
+    );
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500, headers: corsHeaders },

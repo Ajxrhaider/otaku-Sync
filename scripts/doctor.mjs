@@ -1,20 +1,27 @@
 #!/usr/bin/env node
 // scripts/doctor.mjs — preflight health check for Otaku Sync (run: pnpm preflight).
-// (Named "preflight" because `pnpm doctor` collides with pnpm's own builtin.)
 //
 // Catches the problems that most often waste a first setup hour:
+//   • broken pnpm installations (e.g. the corrupted standalone shim that
+//     fails with `pnpm: 1: This: not found` / exit 127 inside turbo tasks)
 //   • wrong/missing environment variables (with the exact fix)
 //   • Prisma client never generated (the historical MODULE_NOT_FOUND bug)
+//   • README commands that don't exist as scripts (checkDocumentedScripts
+//     guard, methodology adopted from voix-erp)
 //   • Node version below the supported floor
 // Exits non-zero when something must be fixed; prints guidance either way.
 // Uses only Node built-ins — no dependencies.
+//
+// Flags:
+//   --ci   skip env-var checks (CI has no .env secrets for this repo)
 
 import { existsSync, readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const skipEnv = process.argv.includes("--ci");
 const issues = [];
 const warnings = [];
 
@@ -26,67 +33,91 @@ if (Number.isNaN(major) || major < 18) {
   );
 }
 
-// ── 2. Environment variables ────────────────────────────────────────────
-// Find the first .env file that exists (web app loads .env.local first).
-const envCandidates = [
-  path.join(root, "apps/web/.env.local"),
-  path.join(root, "apps/web/.env"),
-  path.join(root, ".env.local"),
-  path.join(root, ".env"),
-];
-const envPath = envCandidates.find((p) => existsSync(p));
-
-if (!envPath) {
+// ── 2. pnpm installation health ─────────────────────────────────────────
+// Turbo delegates every task to `pnpm`, so a broken shim surfaces as
+// `.../pnpm: 1: This: not found` with exit 127 (seen on Ubuntu when the
+// standalone install's store link is corrupted).
+const pnpmCheck = spawnSync("pnpm", ["--version"], { encoding: "utf8" });
+if (pnpmCheck.error || pnpmCheck.status !== 0) {
+  const detail = pnpmCheck.error
+    ? pnpmCheck.error.message
+    : (pnpmCheck.stderr || pnpmCheck.stdout || `exit ${pnpmCheck.status}`).trim();
   issues.push(
-    "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values.",
+    "pnpm is broken or missing (" +
+      detail.split("\n")[0] +
+      "). Fix (standalone install): rm -rf ~/.local/share/pnpm/bin/pnpm " +
+      "&& curl -fsSL https://get.pnpm.io/install.sh | sh -   — or, with corepack: " +
+      "corepack enable && corepack prepare pnpm@9.0.0 --activate",
   );
-} else {
-  // Minimal KEY=VALUE parser (good enough for preflight; does not handle
-  // multi-line values, which this project does not use).
-  const env = {};
-  for (const line of readFileSync(envPath, "utf8").split("\n")) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m) env[m[1]] = m[2];
-  }
+} else if (pnpmCheck.stdout.trim() !== "9.0.0") {
+  warnings.push(
+    `pnpm ${pnpmCheck.stdout.trim()} on PATH — repo pins pnpm@9.0.0 via packageManager (corepack prepare pnpm@9.0.0 --activate recommended).`,
+  );
+}
 
-  const required = [
-    ["AUTH_SECRET", "session signing — generate: openssl rand -base64 32"],
-    ["DATABASE_URL", "Postgres connection string (Neon or local)"],
-    ["NEXT_PUBLIC_APP_URL", "public origin, e.g. http://localhost:3000"],
+// ── 3. Environment variables ────────────────────────────────────────────
+if (!skipEnv) {
+  // Find the first .env file that exists (web app loads .env.local first).
+  const envCandidates = [
+    path.join(root, "apps/web/.env.local"),
+    path.join(root, "apps/web/.env"),
+    path.join(root, ".env.local"),
+    path.join(root, ".env"),
   ];
-  const optional = [
-    ["AUTH_GOOGLE_ID", "Google sign-in"],
-    ["AUTH_GOOGLE_SECRET", "Google sign-in"],
-    ["ANILIST_CLIENT_ID", "AniList connect flow"],
-    ["ANILIST_CLIENT_SECRET", "AniList connect flow"],
-    ["MAL_CLIENT_ID", "MyAnimeList connect flow"],
-    ["MAL_CLIENT_SECRET", "MyAnimeList connect flow"],
-    ["MAL_REDIRECT_URI", "MyAnimeList connect flow"],
-  ];
+  const envPath = envCandidates.find((p) => existsSync(p));
 
-  for (const [key, why] of required) {
-    if (!env[key]) issues.push(`Missing ${key} (${why}).`);
-  }
-  for (const [key, why] of optional) {
-    if (!env[key]) warnings.push(`${key} not set — ${why} will be disabled.`);
-  }
+  if (!envPath) {
+    issues.push(
+      "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values.",
+    );
+  } else {
+    // Minimal KEY=VALUE parser (good enough for preflight; does not handle
+    // multi-line values, which this project does not use).
+    const env = {};
+    for (const line of readFileSync(envPath, "utf8").split("\n")) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m) env[m[1]] = m[2];
+    }
 
-  // AUTH_SECRET must look like real entropy, not a placeholder.
-  if (env.AUTH_SECRET && env.AUTH_SECRET.length < 16) {
-    issues.push("AUTH_SECRET is too short — use: openssl rand -base64 32");
-  }
+    const required = [
+      ["AUTH_SECRET", "session signing — generate: openssl rand -base64 32"],
+      ["DATABASE_URL", "Postgres connection string (Neon or local)"],
+      ["NEXT_PUBLIC_APP_URL", "public origin, e.g. http://localhost:3000"],
+    ];
+    const optional = [
+      ["AUTH_GOOGLE_ID", "Google sign-in"],
+      ["AUTH_GOOGLE_SECRET", "Google sign-in"],
+      ["ANILIST_CLIENT_ID", "AniList connect flow"],
+      ["ANILIST_CLIENT_SECRET", "AniList connect flow"],
+      ["MAL_CLIENT_ID", "MyAnimeList connect flow"],
+      ["MAL_CLIENT_SECRET", "MyAnimeList connect flow"],
+      ["MAL_REDIRECT_URI", "MyAnimeList connect flow"],
+    ];
 
-  // NEXT_PUBLIC_APP_URL should be a parseable absolute URL.
-  if (env.NEXT_PUBLIC_APP_URL) {
-    try {
-      new URL(env.NEXT_PUBLIC_APP_URL);
-    } catch {
-      issues.push("NEXT_PUBLIC_APP_URL is not a valid absolute URL.");
+    for (const [key, why] of required) {
+      if (!env[key]) issues.push(`Missing ${key} (${why}).`);
+    }
+    for (const [key, why] of optional) {
+      if (!env[key]) warnings.push(`${key} not set — ${why} will be disabled.`);
+    }
+
+    // AUTH_SECRET must look like real entropy, not a placeholder.
+    if (env.AUTH_SECRET && env.AUTH_SECRET.length < 16) {
+      issues.push("AUTH_SECRET is too short — use: openssl rand -base64 32");
+    }
+
+    // NEXT_PUBLIC_APP_URL should be a parseable absolute URL.
+    if (env.NEXT_PUBLIC_APP_URL) {
+      try {
+        new URL(env.NEXT_PUBLIC_APP_URL);
+      } catch {
+        issues.push("NEXT_PUBLIC_APP_URL is not a valid absolute URL.");
+      }
     }
   }
 }
 
-// ── 3. Prisma generated client ──────────────────────────────────────────
+// ── 4. Prisma generated client ──────────────────────────────────────────
 const generatedClient = path.join(
   root,
   "packages/db/src/generated/prisma/client.ts",
@@ -97,13 +128,75 @@ if (!existsSync(generatedClient)) {
   );
 }
 
-// ── 4. Workspace install ────────────────────────────────────────────────
+// ── 5. Workspace install ────────────────────────────────────────────────
 if (!existsSync(path.join(root, "node_modules"))) {
   issues.push("Dependencies not installed. Fix: pnpm install");
 }
 
+// ── 6. README commands exist as scripts ─────────────────────────────────
+// checkDocumentedScripts guard (voix-erp): every `pnpm <cmd>` mentioned in
+// the README must resolve to a real script or a pnpm builtin — docs that
+// drift from reality waste the next person's hour.
+try {
+  const readme = readFileSync(path.join(root, "README.md"), "utf8");
+  const rootPkg = JSON.parse(
+    readFileSync(path.join(root, "package.json"), "utf8"),
+  );
+  const rootScripts = new Set(Object.keys(rootPkg.scripts || {}));
+  // Commands that are pnpm itself (or documented one-offs), not scripts.
+  const builtins = new Set([
+    "install",
+    "i",
+    "add",
+    "remove",
+    "exec",
+    "dlx",
+    "run",
+    "test",
+    "filter",
+    "why",
+    "licenses",
+    "audit",
+    "outdated",
+    "update",
+    "publish",
+    "pack",
+  ]);
+  // Workspace script names that live in packages (checked against all pkgs).
+  const workspaceScripts = new Set();
+  for (const dir of ["apps/web", "apps/docs", "packages/db", "packages/sync-core"]) {
+    try {
+      const pkg = JSON.parse(
+        readFileSync(path.join(root, dir, "package.json"), "utf8"),
+      );
+      for (const name of Object.keys(pkg.scripts || {})) {
+        workspaceScripts.add(name);
+      }
+    } catch {
+      // package may not exist in lean checkouts — ignore
+    }
+  }
+
+  const mentioned = new Set(
+    [...readme.matchAll(/`pnpm ([a-z][a-z0-9:-]*)/g)].map((m) => m[1]),
+  );
+  for (const cmd of mentioned) {
+    if (
+      !rootScripts.has(cmd) &&
+      !workspaceScripts.has(cmd) &&
+      !builtins.has(cmd)
+    ) {
+      warnings.push(
+        `README mentions \`pnpm ${cmd}\` but no script with that name exists — docs drift (checkDocumentedScripts).`,
+      );
+    }
+  }
+} catch {
+  // README missing — reported by other means; don't double-fail here.
+}
+
 // ── Report ──────────────────────────────────────────────────────────────
-console.log("\n🩺 Otaku Sync doctor\n");
+console.log("\n🩺 Otaku Sync preflight\n");
 
 if (warnings.length > 0) {
   console.log("Warnings:");
@@ -119,6 +212,6 @@ if (issues.length > 0) {
 }
 
 console.log(
-  `  ✓ Environment OK (${envPath ? path.relative(root, envPath) : "defaults"}), Prisma client present, Node ${process.versions.node}.\n`,
+  `  ✓ Toolchain OK (pnpm ${pnpmCheck.stdout?.trim() ?? "?"}), Prisma client present, Node ${process.versions.node}${skipEnv ? ", env checks skipped (--ci)" : ""}.\n`,
 );
 console.log("Next: pnpm dev\n");

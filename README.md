@@ -35,6 +35,7 @@ pnpm test           # node:test suites (sync-core: 23 specs)
 pnpm lint           # eslint across the monorepo
 pnpm db:generate    # regenerate the Prisma client
 pnpm preflight      # environment/config preflight
+pnpm smoke          # HTTP smoke test (start `pnpm dev` first)
 pnpm format         # prettier --write
 ```
 
@@ -72,8 +73,39 @@ reference.
 1. Import the repo; set the environment variables above in project settings
    (turbo's `globalEnv` passes them into build tasks).
 2. Build command: `pnpm build` — `db:generate` runs automatically.
-3. After schema changes only: run `pnpm db:push --filter @otaku-sync/db`
+3. After schema changes only: run `pnpm --filter @otaku-sync/db push`
    locally against the production `DATABASE_URL`.
+
+## Troubleshooting
+
+**`pnpm: 1: This: not found` (exit 127) inside turbo tasks** — your
+standalone pnpm shim is corrupted (its store link points at a missing
+binary). Fix:
+
+```sh
+rm -rf ~/.local/share/pnpm/bin/pnpm ~/.local/share/pnpm/store/v11/links/@pnpm
+curl -fsSL https://get.pnpm.io/install.sh | sh -
+# or, without the standalone installer:
+#   corepack enable && corepack prepare pnpm@9.0.0 --activate
+pnpm install && pnpm preflight
+```
+
+`pnpm preflight` detects this exact failure and prints the fix.
+
+**Build fails fetching Google Fonts** — it shouldn't anymore: fonts are
+self-hosted via `@fontsource-variable/*` (no `fonts.googleapis.com` access
+needed at build time).
+
+**`MissingSecret` / redirect loops** — set `AUTH_SECRET`
+(`openssl rand -base64 32`) in `apps/web/.env.local`, then restart.
+
+## Methodologies
+
+Guard scripts, narrow CI philosophy, changelog-per-PR discipline, and the
+dated feature-audit table are adopted from
+[voix-erp](https://github.com/Ajxrhaider/voix-erp). Contract Clear AI's
+methodologies could not be incorporated — the repository is not reachable
+from here (private or renamed); see `docs/feature-audit.md` for status.
 
 ## License
 

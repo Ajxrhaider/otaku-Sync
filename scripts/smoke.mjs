@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// scripts/smoke.mjs — HTTP smoke test against a running Otaku Sync dev/prod
+// server (pattern adopted from voix-erp's e2e-browser-smoke, at the HTTP
+// level). Start the app first (`pnpm dev`), then run: pnpm smoke
+//
+// Override the target with SMOKE_BASE_URL (default http://localhost:3000).
+// Exits non-zero if any expectation fails; prints a compact report.
+
+const base = (process.env.SMOKE_BASE_URL || "http://localhost:3000").replace(
+  /\/$/,
+  "",
+);
+
+// [method, path, expectedStatus, label]
+const CHECKS = [
+  ["GET", "/", 200, "landing renders"],
+  ["GET", "/api/health", 200, "health endpoint answers"],
+  ["GET", "/api/auth/session", 200, "session endpoint answers"],
+  ["GET", "/api/credentials", 401, "credentials guarded when logged out"],
+  ["GET", "/api/sync/history", 401, "history guarded when logged out"],
+  ["GET", "/api/sync/queue", 401, "queue guarded when logged out"],
+  ["GET", "/dashboard", 307, "dashboard redirects signed-out users"],
+  ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
+];
+
+let failed = 0;
+
+console.log(`\n🧪 Otaku Sync smoke — ${base}\n`);
+
+for (const [method, path, expected, label] of CHECKS) {
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      redirect: "manual",
+      headers: { accept: "application/json, text/html" },
+    });
+    const ok = res.status === expected;
+    if (!ok) failed += 1;
+    console.log(
+      `  ${ok ? "✓" : "✗"} ${method} ${path} → ${res.status} (expected ${expected}) — ${label}`,
+    );
+  } catch (err) {
+    failed += 1;
+    console.log(`  ✗ ${method} ${path} — request failed: ${err.message}`);
+  }
+}
+
+// Extra content assertions on the health payload.
+try {
+  const health = await fetch(`${base}/api/health`).then((r) => r.json());
+  const shapeOk =
+    typeof health.status === "string" && typeof health.database === "string";
+  if (!shapeOk) failed += 1;
+  console.log(
+    `  ${shapeOk ? "✓" : "✗"} health payload shape (status/database) — status=${health.status}`,
+  );
+} catch {
+  failed += 1;
+  console.log("  ✗ health payload unreadable");
+}
+
+console.log(
+  `\n${failed === 0 ? "✅ all smoke checks passed" : `❌ ${failed} check(s) failed`}\n`,
+);
+process.exit(failed === 0 ? 0 : 1);

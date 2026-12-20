@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
   const clientId = process.env.MAL_CLIENT_ID;
   const redirectUri = process.env.MAL_REDIRECT_URI;
+
+  // Bounded starts per client IP (voix-style login limits): 15 OAuth
+  // initiations/minute — slows credential-stuffing against the consent hop.
+  const limit = rateLimit(`connect-mal:${clientIp(request.headers)}`, 15, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many connection attempts — try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
 
   if (!clientId || !redirectUri) {
     return NextResponse.json(
