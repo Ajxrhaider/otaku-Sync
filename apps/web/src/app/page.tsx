@@ -67,7 +67,15 @@ const simklOn = Boolean(
   process.env.SIMKL_CLIENT_SECRET?.trim() &&
   process.env.SIMKL_REDIRECT_URI?.trim(),
 );
-const methodCount = [googleOn, anilistOn, malOn, simklOn].filter(
+// Shikimori — confidential OAuth client on the canonical shikimori.io
+// host: client_id + client_secret + an exact redirect URI (see
+// lib/shikimori.ts), or the consent bounce can never return.
+const shikimoriOn = Boolean(
+  process.env.SHIKIMORI_CLIENT_ID?.trim() &&
+  process.env.SHIKIMORI_CLIENT_SECRET?.trim() &&
+  process.env.SHIKIMORI_REDIRECT_URI?.trim(),
+);
+const methodCount = [googleOn, anilistOn, malOn, simklOn, shikimoriOn].filter(
   Boolean,
 ).length;
 
@@ -205,6 +213,19 @@ export default async function Home({
               className={`${btnBase} bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30 focus-visible:ring-emerald-400`}
             >
               <span>Continue with Simkl</span>
+            </a>
+          )}
+
+          {/* Shikimori — confidential OAuth client (PKCE) via the
+              shikimori.io consent page → shikimori.io/oauth/token
+              exchange with a mandatory User-Agent; needs
+              SHIKIMORI_CLIENT_ID/SECRET/REDIRECT_URI. */}
+          {shikimoriOn && (
+            <a
+              href="/api/connect/shikimori"
+              className={`${btnBase} bg-purple-600 hover:bg-purple-500 text-white shadow-purple-900/30 focus-visible:ring-purple-400`}
+            >
+              <span>Continue with Shikimori</span>
             </a>
           )}
 

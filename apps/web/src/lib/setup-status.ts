@@ -53,6 +53,18 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ),
   },
   {
+    label: "Shikimori sign-in + connect (SHIKIMORI_* keys)",
+    // Confidential OAuth client on the canonical shikimori.io host —
+    // client_id + client_secret + an exact redirect URI (see
+    // lib/shikimori.ts). Registration is free at
+    // shikimori.io/oauth/applications.
+    ok: Boolean(
+      process.env.SHIKIMORI_CLIENT_ID &&
+      process.env.SHIKIMORI_CLIENT_SECRET &&
+      process.env.SHIKIMORI_REDIRECT_URI,
+    ),
+  },
+  {
     label: "Kitsu sign-in + connect (no key needed)",
     // Always ready: Kitsu has no browser authorization flow and no app
     // registration to obtain — the connect form exchanges credentials

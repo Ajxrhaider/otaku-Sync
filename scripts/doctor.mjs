@@ -170,6 +170,11 @@ if (!skipEnv) {
       ["SIMKL_CLIENT_ID", "Simkl connect flow"],
       ["SIMKL_CLIENT_SECRET", "Simkl connect flow"],
       ["SIMKL_REDIRECT_URI", "Simkl connect flow (exact match)"],
+      // Shikimori confidential OAuth client — same triple rule
+      // (lib/shikimori.ts); registration at shikimori.io/oauth/applications.
+      ["SHIKIMORI_CLIENT_ID", "Shikimori connect flow"],
+      ["SHIKIMORI_CLIENT_SECRET", "Shikimori connect flow"],
+      ["SHIKIMORI_REDIRECT_URI", "Shikimori connect flow (exact match)"],
       // Kitsu needs NO keys (password grant — lib/kitsu.ts); the pair is
       // only honored when a deployment somehow has its own registration.
       ["KITSU_CLIENT_ID", "optional Kitsu app registration"],
@@ -247,6 +252,7 @@ if (!skipEnv) {
       ["Google", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
       ["Google (alias)", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
       ["Simkl", "SIMKL_CLIENT_ID", "SIMKL_CLIENT_SECRET"],
+      ["Shikimori", "SHIKIMORI_CLIENT_ID", "SHIKIMORI_CLIENT_SECRET"],
       // Optional pair — half-set still means a mistake worth flagging.
       ["Kitsu (optional)", "KITSU_CLIENT_ID", "KITSU_CLIENT_SECRET"],
     ];
@@ -297,6 +303,9 @@ if (!skipEnv) {
           "SIMKL_CLIENT_ID",
           "SIMKL_CLIENT_SECRET",
           "SIMKL_REDIRECT_URI",
+          "SHIKIMORI_CLIENT_ID",
+          "SHIKIMORI_CLIENT_SECRET",
+          "SHIKIMORI_REDIRECT_URI",
           "AUTH_SECRET",
           "DATABASE_URL",
         ].includes(key) &&

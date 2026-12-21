@@ -23,7 +23,14 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 // Display order for the common providers; unknown ids sort alphabetically
 // AFTER these so future adapters land in a stable spot.
-const PROVIDER_ORDER = ["google", "anilist", "myanimelist", "simkl", "kitsu"];
+const PROVIDER_ORDER = [
+  "google",
+  "anilist",
+  "myanimelist",
+  "simkl",
+  "shikimori",
+  "kitsu",
+];
 
 // Human labels for known provider ids (Auth.js provider ids are stable).
 const PROVIDER_LABELS: Record<string, string> = {
@@ -31,6 +38,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   anilist: "AniList",
   myanimelist: "MyAnimeList",
   simkl: "Simkl",
+  shikimori: "Shikimori",
   kitsu: "Kitsu",
 };
 

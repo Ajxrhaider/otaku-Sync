@@ -79,6 +79,11 @@ export async function GET(request: Request) {
           nonEmpty("SIMKL_CLIENT_ID") &&
           nonEmpty("SIMKL_CLIENT_SECRET") &&
           nonEmpty("SIMKL_REDIRECT_URI"),
+        // Shikimori: same triple rule (confidential client, shikimori.io).
+        shikimori:
+          nonEmpty("SHIKIMORI_CLIENT_ID") &&
+          nonEmpty("SHIKIMORI_CLIENT_SECRET") &&
+          nonEmpty("SHIKIMORI_REDIRECT_URI"),
       },
       // Env discovery: which .env files exist + why a provider is off —
       // half-configured pairs, wrong-name keys, blank template keys, and
