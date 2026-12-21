@@ -16,9 +16,12 @@ import { listResolved } from "@/lib/sync-queue";
 import { TestSyncButton } from "./test-button";
 import { QueuePlayground } from "./components/QueuePlayground";
 import SyncActivityFeed from "@/components/SyncActivityFeed";
+import { KitsuConnectForm } from "@/components/kitsu-connect-form";
 
-// The two trackers whose OAuth flows are fully wired in this repo.
-// (Kitsu/Simkl/etc. land with their adapters — see packages/sync-core.)
+// The trackers whose connect flows are fully wired in this repo.
+// Kitsu posts credentials (no browser authorization exists for it —
+// see lib/kitsu.ts), so its card renders the form instead of an <a>.
+// (Simkl/etc. land with their adapters — see packages/sync-core.)
 const TRACKERS = [
   {
     platform: "anilist",
@@ -34,6 +37,14 @@ const TRACKERS = [
     accent: "bg-blue-700",
     connectHref: "/api/connect/myanimelist",
   },
+  {
+    platform: "kitsu",
+    name: "Kitsu",
+    initials: "KS",
+    accent: "bg-rose-600",
+    // Posted to by the inline credential form (no redirect flow exists).
+    connectHref: "/api/connect/kitsu",
+  },
 ] as const;
 
 // Server action: invalidate the session and return to the landing page.
@@ -46,7 +57,9 @@ export default async function DashboardPage({
   searchParams,
 }: {
   // Next 15+ exposes searchParams as a Promise in server components.
-  searchParams: Promise<{ connected?: string }>;
+  // connectError: flash from POST /api/connect/kitsu after a failed
+  // exchange (generic copy — never a provider payload).
+  searchParams: Promise<{ connected?: string; connectError?: string }>;
 }) {
   const session = await auth();
 
@@ -108,7 +121,7 @@ export default async function DashboardPage({
 
   // ?connected=<platform> is appended by OAuth callbacks after a successful
   // link — surface a confirmation banner for it.
-  const { connected } = await searchParams;
+  const { connected, connectError } = await searchParams;
   const justConnected =
     connected && TRACKERS.some((t) => t.platform === connected)
       ? TRACKERS.find((t) => t.platform === connected)!
@@ -173,6 +186,26 @@ export default async function DashboardPage({
             </Link>
           </div>
         </header>
+
+        {/* ── Kitsu exchange failure flash ────────────────────────── */}
+        {/* POST /api/connect/kitsu redirects back with ?connectError=
+            after a rejected password grant, rate limit, or provider
+            outage — generic copy only (payloads stay server-side). */}
+        {connectError === "kitsu" && (
+          <div
+            role="alert"
+            className="mb-6 flex items-center gap-3 bg-red-950/60 border border-red-900 text-red-300 px-4 py-3 rounded-lg text-sm"
+          >
+            <span aria-hidden className="text-base">
+              ⚠️
+            </span>
+            <span>
+              Couldn&apos;t connect Kitsu — check your Kitsu email/username and
+              password, then try again. (Attempts are rate-limited for a
+              minute.)
+            </span>
+          </div>
+        )}
 
         {/* ── OAuth success banner ───────────────────────────────── */}
         {justConnected && (
@@ -276,6 +309,10 @@ export default async function DashboardPage({
                     <span className="text-xs font-bold text-emerald-400 bg-emerald-950 border border-emerald-800 px-3 py-1.5 rounded-full shrink-0">
                       Active
                     </span>
+                  ) : tracker.platform === "kitsu" ? (
+                    // Kitsu has no redirect flow — the card opens the
+                    // credential form instead of an <a> (lib/kitsu.ts).
+                    <KitsuConnectForm variant="dashboard" />
                   ) : (
                     // Plain <a> on purpose: these routes redirect to external
                     // OAuth providers, so they must leave the Next router

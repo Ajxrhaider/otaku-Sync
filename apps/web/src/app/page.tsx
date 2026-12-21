@@ -14,6 +14,9 @@
 //                   same flow as "connect tracker", but the callback
 //                   provisions a session when the browser is signed out
 //   • MyAnimeList → /api/connect/myanimelist (MAL_CLIENT_ID/SECRET)
+//   • Kitsu        → POST /api/connect/kitsu (NO keys — Kitsu has no
+//                    browser authorization flow at all, so this one is a
+//                    credential form; see lib/kitsu.ts for the why)
 // A deployment with NO keys shows disabled buttons + setup guidance
 // instead of buttons that 500. The zero-method state additionally renders
 // an "Env scan" panel (lib/env-scan.ts): which .env files were found,
@@ -22,6 +25,7 @@
 import { signIn, auth } from "@/auth";
 import { getGoogleCredentials } from "@/lib/google-keys";
 import { getEnvDiagnostics } from "@/lib/env-scan";
+import { KitsuConnectForm } from "@/components/kitsu-connect-form";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -62,10 +66,12 @@ export default async function Home({
   searchParams,
 }: {
   // Next 15+ exposes searchParams as a Promise in server components.
-  searchParams: Promise<{ from?: string }>;
+  // connectError: flash from POST /api/connect/kitsu after a failed
+  // exchange (generic — never a provider payload).
+  searchParams: Promise<{ from?: string; connectError?: string }>;
 }) {
   const session = await auth();
-  const { from } = await searchParams;
+  const { from, connectError } = await searchParams;
 
   // Bounce to the dashboard ONLY on a complete session (id present).
   // Two loop-breakers (production saw ERR_TOO_MANY_REDIRECTS at
@@ -129,6 +135,18 @@ export default async function Home({
         </ul>
 
         {/* ── Sign-in options ─────────────────────────────────────────── */}
+        {/* Kitsu exchange failed (wrong password, rate limit, provider
+            down) — the route flashed ?connectError=kitsu back here. */}
+        {connectError === "kitsu" && (
+          <p
+            role="alert"
+            className="text-xs leading-relaxed bg-red-950/60 border border-red-900 text-red-300 rounded-lg px-3 py-2 text-left"
+          >
+            Kitsu sign-in didn&apos;t work — check your Kitsu email/username and
+            password and try again. (Repeated attempts are rate-limited for a
+            minute.)
+          </p>
+        )}
         <div className="space-y-3">
           {/* Google — NextAuth server action, only when provider keys
               exist: an unconfigured provider answers 500 on
@@ -170,6 +188,11 @@ export default async function Home({
             </a>
           )}
 
+          {/* Kitsu — always rendered: needs NO API keys (password grant,
+              see lib/kitsu.ts), so it also keeps a fresh clone usable
+              before any AniList/MAL/Google keys exist. */}
+          <KitsuConnectForm variant="landing" triggerClassName={btnBase} />
+
           {/* Nothing configured — disabled buttons + guidance. The copy
               is deliberately instructional (not an error): no keys are
               a fresh-clone state, not a fault. */}
@@ -197,7 +220,9 @@ export default async function Home({
                 guide in the docs, then add AniList (easiest), MyAnimeList, or
                 Google keys to <code className="font-mono">.env.local</code> (in{" "}
                 <code className="font-mono">apps/web/</code> or the repo root —
-                both work) and restart the dev server.
+                both work) and restart the dev server — or skip keys entirely
+                and use <strong>Continue with Kitsu</strong> above, which needs
+                none.
               </p>
 
               {/* ── Env scan panel ────────────────────────────────── */}

@@ -42,6 +42,14 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
   },
   {
+    label: "Kitsu sign-in + connect (no key needed)",
+    // Always ready: Kitsu has no browser authorization flow and no app
+    // registration to obtain — the connect form exchanges credentials
+    // directly (lib/kitsu.ts). Shown so the checklist matches the
+    // landing page, which always offers the Kitsu button.
+    ok: true,
+  },
+  {
     label: "Session secret (AUTH_SECRET)",
     ok: Boolean(process.env.AUTH_SECRET?.trim()),
   },

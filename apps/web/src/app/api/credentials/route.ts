@@ -10,9 +10,10 @@ import { auth } from "@/auth";
 import { disconnectTracker, getConnectedTrackers } from "@/lib/trackers";
 import { rateLimit } from "@/lib/rate-limit";
 
-// Platforms this deployment knows how to unlink (the two OAuth flows that
-// are fully wired). Anything else is rejected before touching storage.
-const ALLOWED_PLATFORMS = new Set(["anilist", "myanimelist"]);
+// Platforms this deployment knows how to unlink (the connect flows that
+// are fully wired — two OAuth redirects + Kitsu's credential exchange).
+// Anything else is rejected before touching storage.
+const ALLOWED_PLATFORMS = new Set(["anilist", "myanimelist", "kitsu"]);
 
 export async function GET() {
   try {
