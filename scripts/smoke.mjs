@@ -22,6 +22,7 @@ const CHECKS = [
   ["GET", "/dashboard", 307, "dashboard redirects signed-out users"],
   ["GET", "/settings", 307, "settings redirects signed-out users"],
   ["DELETE", "/api/credentials", 401, "disconnect guarded when logged out"],
+  ["POST", "/api/credentials/test", 401, "connection test guarded when logged out"],
   ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
   ["OPTIONS", "/api/sync", 204, "sync CORS preflight answers (extension)"],
 ];

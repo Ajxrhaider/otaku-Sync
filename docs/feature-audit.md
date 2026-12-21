@@ -33,7 +33,13 @@ behind it. Update this file in the same PR that changes an area's status.
 | Docs site                                           | ✅ real content    | quickstart, commands, env, API table, house rules                    |
 | Preflight (`pnpm preflight`)                        | ✅ live            | env + client + node + shim + README guards; `--fix` auto-repairs     |
 | One-command verify gate (`pnpm verify`)             | ✅ live            | format + preflight --ci + types + lint + test + build                |
-| Smoke tests                                         | ✅ HTTP-level      | 12 checks: pages, guards, CORS preflight, health shape + version     |
+| Smoke tests                                         | ✅ HTTP-level      | 13 checks: pages, guards, CORS, health version, conn-test guard      |
+| "Get your API keys" registration guide              | ✅ live            | README + docs: 5 services, redirect URIs, key names, paste targets   |
+| Settings → Setup status checklist                   | ✅ live            | per-provider presence booleans, links guide, no secrets shown        |
+| Test connection button + route                      | ✅ live            | `POST /api/credentials/test` 10/min/user, 8s timeouts, AniList/MAL   |
+| Landing first-run config notice                     | ✅ live            | amber banner when AUTH_GOOGLE_ID missing                             |
+| AUTH_URL deploy guidance                            | ✅ live            | preflight optional warning + .env.example entry (required Vercel)    |
+| True sync-event count on dashboard                  | ✅ fixed           | soft-fail count query — feed's 10-row cap no longer under-reports    |
 | Dashboard summary stats                             | ✅ live            | connected/sync-events/last-sync cards, mobile-first grid             |
 | Settings route skeleton                             | ✅ live            | `settings/loading.tsx` pulse placeholders                            |
 | Root error boundary (`global-error.tsx`)            | ✅ live            | catches layout-level failures (inline-styled fallback)               |

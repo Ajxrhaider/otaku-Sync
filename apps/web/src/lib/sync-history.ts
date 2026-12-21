@@ -50,3 +50,19 @@ export async function getSyncHistorySafe(
     return [];
   }
 }
+
+/**
+ * TRUE total of a user's sync activities (the feed itself is capped at
+ * `take` rows, so `history.length` under-reports once a user passes 10).
+ * Soft-fails to null so the dashboard stat can render "—" instead of a
+ * wrong number when the table/database is unavailable.
+ */
+export async function getSyncActivityCountSafe(
+  userId: string,
+): Promise<number | null> {
+  try {
+    return await prisma.syncActivity.count({ where: { userId } });
+  } catch {
+    return null;
+  }
+}

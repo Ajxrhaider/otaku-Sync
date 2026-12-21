@@ -2,11 +2,15 @@
 //
 // Account settings — server component. Sections:
 //   Account        — profile basics from the session (avatar, name, email)
-//   Linked trackers— live connection list with working Disconnect buttons
-//                    (DELETE /api/credentials, then router.refresh())
+//   Linked trackers— live connection list with working Test + Disconnect
+//                    buttons (POST /api/credentials/test verifies the stored
+//                    token; DELETE /api/credentials unlinks, then refresh)
 //   App            — health endpoint, docs, version
+//   Setup status   — which provider keys this deployment has configured
 //   Danger zone    — sign out
 // Guarded the same way as /dashboard: no session → redirect to landing.
+// (Note: a session WITHOUT user.id redirects to / — the landing page
+// renders it instead of bouncing, so no redirect loop is possible.)
 // Fully responsive: single column on phones, two-column grid from sm up.
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
@@ -15,6 +19,29 @@ import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
 import { APP_VERSION } from "@/lib/version";
 import { DisconnectButton } from "./disconnect-button";
+import { TestConnectionButton } from "./test-button";
+
+// Which provider keys this deployment has — booleans only, computed
+// server-side from env. Drives the Setup status checklist below so the
+// operator can see at a glance what still needs registering (guide: the
+// README's "Get your API keys" section).
+const SETUP_STATUS = [
+  {
+    label: "Google sign-in",
+    ok: Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET),
+  },
+  {
+    label: "AniList connect",
+    ok: Boolean(
+      process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
+    ),
+  },
+  {
+    label: "MyAnimeList connect",
+    ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
+  },
+  { label: "Database", ok: Boolean(process.env.DATABASE_URL) },
+] as const;
 
 // Server action: invalidate the session and return to the landing page.
 async function handleSignOut() {
@@ -123,7 +150,12 @@ export default async function SettingsPage() {
                       Connected as {t.username || "user"}
                     </p>
                   </div>
-                  <DisconnectButton platform={t.platform} />
+                  {/* Test verifies the stored token against the provider;
+                      Disconnect unlinks — side by side on one row. */}
+                  <div className="flex items-center gap-3">
+                    <TestConnectionButton platform={t.platform} />
+                    <DisconnectButton platform={t.platform} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -165,6 +197,52 @@ export default async function SettingsPage() {
               </dd>
             </div>
           </dl>
+        </section>
+
+        {/* ── Setup status ───────────────────────────────────────── */}
+        {/* What the operator still needs to register/configure — links
+            to the README guide; shows no secret values, only presence. */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 mb-6 shadow-xl shadow-black/20">
+          <h2 className="text-lg font-semibold text-gray-200 mb-1">
+            Setup status
+          </h2>
+          <p className="text-sm text-gray-400 mb-4">
+            Which provider credentials this deployment has. Missing one? Follow
+            the{" "}
+            <a
+              href="https://github.com/Ajxrhaider/otaku-Sync#get-your-api-keys"
+              target="_blank"
+              rel="noreferrer"
+              className="text-indigo-400 hover:underline"
+            >
+              Get your API keys ↗
+            </a>{" "}
+            guide, paste the values into <code>.env.local</code> (or Vercel env
+            vars), then restart.
+          </p>
+          <ul className="space-y-2">
+            {SETUP_STATUS.map((row) => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between gap-3 bg-gray-950 border border-gray-800 rounded-lg px-4 py-3 text-sm"
+              >
+                <span className="text-gray-300">{row.label}</span>
+                <span
+                  className={`flex items-center gap-2 font-semibold ${
+                    row.ok ? "text-emerald-400" : "text-amber-400"
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`w-2 h-2 rounded-full ${
+                      row.ok ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  {row.ok ? "Configured" : "Not configured"}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* ── Danger zone ────────────────────────────────────────── */}

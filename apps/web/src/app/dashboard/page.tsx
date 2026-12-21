@@ -8,7 +8,10 @@ import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
-import { getSyncHistorySafe } from "@/lib/sync-history";
+import {
+  getSyncActivityCountSafe,
+  getSyncHistorySafe,
+} from "@/lib/sync-history";
 import { listResolved } from "@/lib/sync-queue";
 import { TestSyncButton } from "./test-button";
 import { QueuePlayground } from "./components/QueuePlayground";
@@ -91,9 +94,12 @@ export default async function DashboardPage({
   // Unified read (raw SQL with Prisma fallback — see lib/trackers.ts),
   // plus server-side initial data for the feed and queue widgets so both
   // render fully on first paint (no fetch-in-effect on the client).
-  const [trackers, history] = await Promise.all([
+  const [trackers, history, activityCount] = await Promise.all([
     getConnectedTrackers(userId),
     getSyncHistorySafe(userId),
+    // True total for the stat card — the feed above is capped at 10 rows,
+    // so history.length would under-report for active accounts.
+    getSyncActivityCountSafe(userId),
   ]);
   const connectedSet = new Set(trackers.map((t) => t.platform));
   const usernameFor = (platform: string) =>
@@ -194,7 +200,8 @@ export default async function DashboardPage({
               Sync events
             </p>
             <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
-              {history.length}
+              {/* null (DB unreachable) renders "—" — never a wrong number */}
+              {activityCount ?? "—"}
             </p>
           </div>
           <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20 col-span-2 lg:col-span-1">
