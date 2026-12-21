@@ -61,14 +61,18 @@ export async function GET(request: Request) {
         myanimelist: nonEmpty("MAL_CLIENT_ID") && nonEmpty("MAL_CLIENT_SECRET"),
       },
       // Env discovery: which .env files exist + why a provider is off —
-      // half-configured pairs and wrong-name keys, NAMES only.
+      // half-configured pairs, wrong-name keys, blank template keys, and
+      // credential values found outside every .env* file. NAMES and file
+      // labels only, never values.
       env: {
         files: diag.files,
         partial: diag.providers
           .filter((p) => p.idSet !== p.secretSet)
           .map((p) => p.id),
         emptyKeys: diag.emptyKeys,
+        emptyKeyFiles: diag.emptyKeyFiles,
         nearMiss: diag.nearMiss,
+        sweep: diag.sweep,
       },
       // Session-secret state as an ENUM, never the value: "set" when a
       // real AUTH_SECRET is present, "dev-fallback" when it is empty and

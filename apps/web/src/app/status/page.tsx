@@ -62,12 +62,22 @@ function EnvScanPanel() {
       ))}
       {diag.emptyKeys.map((key) => (
         <p key={key} className="text-amber-500/90">
-          {key} is present but empty.
+          {key} is present but empty
+          {diag.emptyKeyFiles[key]?.length
+            ? ` (in ${diag.emptyKeyFiles[key].join(", ")})`
+            : ""}
+          .
         </p>
       ))}
       {diag.nearMiss.map((n) => (
         <p key={n.found} className="text-amber-500/90">
           {n.found} found — rename to {n.suggest}.
+        </p>
+      ))}
+      {diag.sweep.map((hit) => (
+        <p key={hit.file} className="text-amber-500/90">
+          {hit.keys.join(", ")} found in {hit.file} — copy the values into an
+          .env* file.
         </p>
       ))}
     </div>

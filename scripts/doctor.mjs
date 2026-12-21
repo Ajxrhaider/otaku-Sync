@@ -23,7 +23,7 @@
 //          the generated Prisma client is absent. Values inside an existing
 //          .env are NEVER rewritten — bad values are still reported.
 
-import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -123,6 +123,19 @@ if (!skipEnv) {
     const env = {};
     // Key → file where it appears with an EMPTY value (diagnostics).
     const emptyInFiles = {};
+    // Same value normalization as next.config.ts / lib/env-scan.ts:
+    // straighten curly quotes, then keep only the content between a
+    // leading quote and its match (KEY="" → empty, KEY="v" → v).
+    const stripValue = (raw) => {
+      let v = raw.trim();
+      v = v.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+      const q = v[0];
+      if (q === '"' || q === "'") {
+        const end = v.indexOf(q, 1);
+        v = end === -1 ? v.slice(1) : v.slice(1, end);
+      }
+      return v.trim();
+    };
     for (const filePath of existingEnvFiles) {
       // Strip a UTF-8 BOM (Windows editors) so the first key parses.
       const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
@@ -131,17 +144,10 @@ if (!skipEnv) {
           /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/,
         );
         if (!m) continue;
-        let value = m[2];
-        if (
-          value.length >= 2 &&
-          ((value.startsWith('"') && value.endsWith('"')) ||
-            (value.startsWith("'") && value.endsWith("'")))
-        ) {
-          value = value.slice(1, -1);
-        }
+        const value = stripValue(m[2]);
         if (value !== "" && env[m[1]] === undefined) env[m[1]] = value;
         // Remember present-but-empty keys (first occurrence) — a blank
-        // line in the file is the classic half-filled template.
+        // or quoted-empty line is the classic unfilled template.
         if (value === "" && emptyInFiles[m[1]] === undefined) {
           emptyInFiles[m[1]] = path.relative(root, filePath);
         }
@@ -218,7 +224,9 @@ if (!skipEnv) {
         );
       }
     }
-    // Present-but-empty recognized keys (file exists, line is blank).
+    // Present-but-empty recognized keys (file exists, line is blank or
+    // quoted-empty — the unfilled-template state behind 'No sign-in
+    // method is configured yet' with env files present).
     for (const [key, file] of Object.entries(emptyInFiles)) {
       if (
         [
@@ -237,6 +245,99 @@ if (!skipEnv) {
       ) {
         warnings.push(`${key} is present but EMPTY in ${file} — fill it in.`);
       }
+    }
+
+    // ── Credential sweep: keys living outside every .env* file ──────
+    // "My keys were in the root of the repo" — but in mykeys.txt /
+    // notes.json / a backup the app never reads. Names + file labels
+    // only; mirrors lib/env-scan.ts (root + apps/web, depth ≤ 2,
+    // text-ish files, placeholder values ignored).
+    const CRED = [
+      "ANILIST_CLIENT_ID",
+      "ANILIST_CLIENT_SECRET",
+      "MAL_CLIENT_ID",
+      "MAL_CLIENT_SECRET",
+      "AUTH_GOOGLE_ID",
+      "AUTH_GOOGLE_SECRET",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "AUTH_SECRET",
+    ];
+    const TEXT_EXT = new Set([
+      ".txt", ".json", ".ini", ".cfg", ".conf", ".yaml", ".yml",
+      ".properties", ".csv", ".log", ".env",
+    ]);
+    const NAME_SIGNAL = /(env|key|secret|cred|token|auth|private|backup)/i;
+    const PLACEHOLDER =
+      /^(x{3,}|example|changeme|change-?me|your[-_]|todo|paste|insert|xxx)/i;
+    const sweepHits = [];
+    const sweepDir = (dir, prefix, depth) => {
+      let entries = [];
+      try {
+        entries = readdirSync(dir);
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.startsWith(".env") || entry.includes("example")) continue;
+        const full = path.join(dir, entry);
+        let st;
+        try {
+          st = statSync(full);
+        } catch {
+          continue;
+        }
+        if (st.isDirectory()) {
+          if (
+            ![".git", "node_modules", ".next", "dist", "build", ".turbo"].includes(entry) &&
+            depth < 2
+          ) {
+            sweepDir(full, `${prefix}${entry}/`, depth + 1);
+          }
+          continue;
+        }
+        if (st.size > 200_000) continue;
+        const ext = path.extname(entry).toLowerCase();
+        const nameHit = NAME_SIGNAL.test(entry);
+        if (!TEXT_EXT.has(ext) && !nameHit) continue;
+        if ([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md"].includes(ext) && !nameHit) {
+          continue;
+        }
+        let raw;
+        try {
+          raw = readFileSync(full, "utf8").replace(/^\uFEFF/, "");
+        } catch {
+          continue;
+        }
+        if (raw.includes("\0")) continue;
+        const keys = new Set();
+        for (const line of raw.split("\n")) {
+          const m = line.match(/^\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*[=:]\s*(.+?)\s*$/);
+          if (!m || !CRED.includes(m[1])) continue;
+          const value = stripValue(m[2]);
+          if (value.length < 4 || PLACEHOLDER.test(value)) continue;
+          if (/^https?:|^localhost/i.test(value)) continue;
+          keys.add(m[1]);
+        }
+        if (keys.size > 0) {
+          sweepHits.push(`${prefix}${entry} (${[...keys].sort().join(", ")})`);
+        }
+      }
+    };
+    sweepDir(root, "", 0);
+    sweepDir(path.join(root, "apps/web"), "apps/web/", 0);
+    // Only interesting while the env files themselves are unusable —
+    // a working deployment never needs this nudge.
+    const anyProvider =
+      (env.ANILIST_CLIENT_ID && env.ANILIST_CLIENT_SECRET) ||
+      (env.MAL_CLIENT_ID && env.MAL_CLIENT_SECRET) ||
+      ((env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET) ||
+        (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET));
+    if (!anyProvider && sweepHits.length > 0) {
+      warnings.push(
+        `Credential values found OUTSIDE every .env* file: ${sweepHits.join("; ")} — ` +
+          "the app only reads .env* files; copy the values into apps/web/.env.local and restart.",
+      );
     }
 
     // AUTH_SECRET must look like real entropy, not a placeholder.
