@@ -1,3 +1,9 @@
+// packages/sync-core/src/conflict.test.ts
+//
+// Unit tests for the conflict engine: compareMutations (per-field
+// recency), pickWinner, and resolveConflicts (the offline-sync merge
+// rules that keep a mobile chapter update from clobbering a desktop
+// episode update). node:test runner.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareMutations, pickWinner, resolveConflicts } from "./conflict.ts";

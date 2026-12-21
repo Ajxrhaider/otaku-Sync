@@ -1,3 +1,8 @@
+// packages/sync-core/src/schema.test.ts
+//
+// Unit tests for the progress-mutation schema (zod): accepts valid
+// mutations, rejects malformed ones, and normalizes edge inputs before
+// they reach the sync queue. node:test runner.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMutation, progressMutationSchema } from "./schema.ts";

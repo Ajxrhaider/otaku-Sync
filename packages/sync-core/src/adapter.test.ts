@@ -1,3 +1,8 @@
+// packages/sync-core/src/adapter.test.ts
+//
+// Unit tests for the AdapterRegistry: register/has/get/list semantics
+// and the built-in registry contents. Uses node:test — run with the
+// package's `test` script (no external test runner dependency).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AdapterRegistry, registry } from "./adapter.ts";
