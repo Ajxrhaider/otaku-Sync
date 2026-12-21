@@ -38,6 +38,8 @@ be real — never invented.
 - `APP_VERSION` → A0.0.11; smoke suite → **13 checks** (adds the
   connection-test signed-out guard).
 
+PR: #7
+
 ## [0.0.10] — 2026-12-21
 
 ### Added
