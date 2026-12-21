@@ -11,17 +11,16 @@ import { PrismaPg } from "@prisma/adapter-pg";
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
 
 // Safe fallback for Next.js build evaluation
-const databaseUrl = process.env.DATABASE_URL || "postgresql://mock:mock@localhost:5432/mock";
+const databaseUrl =
+  process.env.DATABASE_URL || "postgresql://mock:mock@localhost:5432/mock";
 
 // Initialize the Postgres connection pool
 const pool = new Pool({ connectionString: databaseUrl });
 const adapter = new PrismaPg(pool);
 
-export const prisma =
-  globalForPrisma.prisma ||
-  new PrismaClient({ adapter });
+export const prisma = globalForPrisma.prisma || new PrismaClient({ adapter });
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 // Re-export the generated client (Prisma namespace, model types, enums) so
 // consumers only ever import from `@otaku-sync/db`.

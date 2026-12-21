@@ -7,14 +7,14 @@ with offline-first mobile/desktop clients that reconcile by timestamp.
 
 ## Monorepo layout
 
-| Path | What it is |
-| --- | --- |
-| `apps/web` | Next.js 16 app — dashboard, OAuth connect flows, sync API |
-| `apps/docs` | Documentation site (this repo's docs app, port 3001) |
-| `apps/extension` | Plasmo browser-extension scaffold (DOM/cookie trackers) |
-| `packages/sync-core` | Shared domain core: types, conflict resolution, zod schemas, adapter registry |
-| `packages/db` | Prisma 7 schema + generated client (`prisma-client` generator) |
-| `packages/ui`, `packages/eslint-config`, `packages/typescript-config` | Shared tooling |
+| Path                                                                  | What it is                                                                    |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `apps/web`                                                            | Next.js 16 app — dashboard, OAuth connect flows, sync API                     |
+| `apps/docs`                                                           | Documentation site (this repo's docs app, port 3001)                          |
+| `apps/extension`                                                      | Plasmo browser-extension scaffold (DOM/cookie trackers)                       |
+| `packages/sync-core`                                                  | Shared domain core: types, conflict resolution, zod schemas, adapter registry |
+| `packages/db`                                                         | Prisma 7 schema + generated client (`prisma-client` generator)                |
+| `packages/ui`, `packages/eslint-config`, `packages/typescript-config` | Shared tooling                                                                |
 
 ## Quickstart
 

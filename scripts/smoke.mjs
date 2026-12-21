@@ -20,6 +20,8 @@ const CHECKS = [
   ["GET", "/api/sync/history", 401, "history guarded when logged out"],
   ["GET", "/api/sync/queue", 401, "queue guarded when logged out"],
   ["GET", "/dashboard", 307, "dashboard redirects signed-out users"],
+  ["GET", "/settings", 307, "settings redirects signed-out users"],
+  ["DELETE", "/api/credentials", 401, "disconnect guarded when logged out"],
   ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
 ];
 

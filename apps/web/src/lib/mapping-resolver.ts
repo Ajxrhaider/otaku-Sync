@@ -29,7 +29,10 @@ const RAW_ID_COLUMNS: Record<string, string> = {
 };
 
 // Prisma field name per source platform (camelCase model columns).
-const PRISMA_ID_FIELDS: Record<string, "anilistId" | "malId" | "kitsuId" | "simklId" | "shikimoriId" | "anidbId"> = {
+const PRISMA_ID_FIELDS: Record<
+  string,
+  "anilistId" | "malId" | "kitsuId" | "simklId" | "shikimoriId" | "anidbId"
+> = {
   anilist: "anilistId",
   mal: "malId",
   myanimelist: "malId",

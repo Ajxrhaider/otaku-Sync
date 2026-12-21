@@ -6,6 +6,7 @@
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
 import { getSyncHistorySafe } from "@/lib/sync-history";
 import { listResolved } from "@/lib/sync-queue";
@@ -114,6 +115,14 @@ export default async function DashboardPage({
                 className="w-12 h-12 rounded-full border border-gray-700 shadow-sm bg-gray-900"
               />
             )}
+
+            {/* Settings shortcut — internal route, Next Link is correct */}
+            <Link
+              href="/settings"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Settings
+            </Link>
           </div>
         </header>
 
@@ -123,7 +132,9 @@ export default async function DashboardPage({
             role="status"
             className="mb-6 flex items-center gap-3 bg-emerald-950/60 border border-emerald-800 text-emerald-300 px-4 py-3 rounded-lg text-sm"
           >
-            <span aria-hidden className="text-base">✅</span>
+            <span aria-hidden className="text-base">
+              ✅
+            </span>
             <span>
               <strong>{justConnected.name}</strong> connected successfully —
               progress sync is now enabled for this account.

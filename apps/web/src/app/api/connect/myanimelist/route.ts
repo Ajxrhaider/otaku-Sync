@@ -8,7 +8,11 @@ export async function GET(request: Request) {
 
   // Bounded starts per client IP (voix-style login limits): 15 OAuth
   // initiations/minute — slows credential-stuffing against the consent hop.
-  const limit = rateLimit(`connect-mal:${clientIp(request.headers)}`, 15, 60_000);
+  const limit = rateLimit(
+    `connect-mal:${clientIp(request.headers)}`,
+    15,
+    60_000,
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Too many connection attempts — try again shortly." },
@@ -19,7 +23,7 @@ export async function GET(request: Request) {
   if (!clientId || !redirectUri) {
     return NextResponse.json(
       { error: "Configuration block missing core MAL system variables." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -28,7 +32,9 @@ export async function GET(request: Request) {
   const codeVerifier = crypto.randomBytes(50).toString("hex"); // Safely generates 100 characters
 
   // Construct target gateway URL
-  const authorizationUrl = new URL("https://myanimelist.net/v1/oauth2/authorize");
+  const authorizationUrl = new URL(
+    "https://myanimelist.net/v1/oauth2/authorize",
+  );
   authorizationUrl.searchParams.set("response_type", "code");
   authorizationUrl.searchParams.set("client_id", clientId);
   authorizationUrl.searchParams.set("state", state);

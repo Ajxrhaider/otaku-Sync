@@ -13,7 +13,11 @@ export async function GET(request: Request) {
 
   // Bounded starts per client IP (voix-style login limits): 15 OAuth
   // initiations/minute — slows credential-stuffing against the consent hop.
-  const limit = rateLimit(`connect-anilist:${clientIp(request.headers)}`, 15, 60_000);
+  const limit = rateLimit(
+    `connect-anilist:${clientIp(request.headers)}`,
+    15,
+    60_000,
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Too many connection attempts — try again shortly." },

@@ -62,7 +62,9 @@ export function TestSyncButton({ isConnected }: { isConnected: boolean }) {
 
   return (
     <div className="mt-8 pt-6 border-t border-gray-800">
-      <h3 className="text-lg font-medium text-gray-200 mb-2">Developer Tools</h3>
+      <h3 className="text-lg font-medium text-gray-200 mb-2">
+        Developer Tools
+      </h3>
       <p className="text-sm text-gray-400 mb-4">
         Simulate a webhook payload from a web extension to test the mapping and
         AniList mutation.

@@ -8,7 +8,8 @@
 import type { Platform, ProgressMutation } from "./types.ts";
 
 /** How a platform's credentials are obtained/stored. */
-export type AuthMechanism = "oauth2" | "api-key" | "session-cookie" | "credential";
+export type AuthMechanism =
+  "oauth2" | "api-key" | "session-cookie" | "credential";
 
 export interface AdapterCapabilities {
   read: boolean;
@@ -33,7 +34,10 @@ export interface PlatformAdapter {
   readonly capabilities: AdapterCapabilities;
   /** Latest remote progress for a user's entry, as a mutation-shaped record
    *  (null when the platform has no entry yet). */
-  getProgress(userId: string, externalId: string): Promise<ProgressMutation | null>;
+  getProgress(
+    userId: string,
+    externalId: string,
+  ): Promise<ProgressMutation | null>;
   /** Push one resolved mutation to the platform. */
   applyProgress(mutation: ProgressMutation): Promise<ApplyResult>;
 }

@@ -9,15 +9,38 @@ be real — never invented.
 ## [Unreleased]
 
 ### Added
+
 - Voix-ERP-style methodology adoption: narrow CI gates (`.github/workflows/ci.yml`),
   PR template, this changelog, dated `docs/feature-audit.md`, HTTP smoke
   script (`pnpm smoke`), in-memory rate limiting on sync/connect routes,
   `x-request-id` middleware, and preflight guards for broken pnpm shims and
   undocumented README commands.
+- **Settings page** (`/settings`): account profile, linked trackers with
+  working Disconnect buttons (`DELETE /api/credentials`, per-user 10/min,
+  idempotent), app info section, danger-zone sign-out — responsive from
+  390px up.
+- **Security headers** on every response (nosniff, frame-deny, referrer
+  policy, Permissions-Policy, HSTS) via middleware; `x-request-id` remains
+  API-only.
+- Dashboard route skeleton (`loading.tsx`) — no layout shift while data
+  resolves; landing footer with status/GitHub/tracker links.
+- `pnpm format:check` CI gate; `apps/web` unit tests (node:test via tsx)
+  for the rate limiter + client-IP helper; smoke suite extended to 11
+  checks (`/settings` 307, `DELETE /api/credentials` 401).
+
+### Changed
+
+- Dependency refresh: extension → React 19.3.1 + @types/react 19 +
+  @types/chrome 0.3.10 (Plasmo build verified green); `@types/node` →
+  26.x (docs, ui); `eslint-plugin-react-hooks` → 7.x (matches
+  eslint-config-next 16.5.3's own dependency); `globals` → 17.x. Kept
+  deliberately: TypeScript 5.9.2 (eslint-config-next peer `<6.1.0`),
+  Prisma 7.x (npm latest is an 8.x RC), ESLint 9, Next 16.5.3.
 
 ## [A0.0.7.1] — 2026-12-20
 
 ### Fixed
+
 - `apps/web/.env.example` was swallowed by `.env*` gitignore rules; now
   un-ignored and committed (README + `pnpm preflight` tell users to copy it).
 
@@ -26,11 +49,13 @@ PR: #3
 ## [A0.0.7] — 2026-12-20
 
 ### Security
+
 - SQL injection in `POST /api/sync` (allowlisted platform→column map);
   Origin guard on state-changing routes; no more `error.message` leakage;
   parameterized seeder inserts.
 
 ### Added
+
 - Unified tracker-credential store (ends raw-SQL vs Prisma split-brain),
   `GET /api/health`, `/api/sync/queue` offline-queue API + dashboard
   playground, MyAnimeList connect button, sign-out, OAuth banner, 404/500
@@ -38,6 +63,7 @@ PR: #3
   `pnpm preflight`, `.env.example`, real README/docs content.
 
 ### Changed
+
 - next 16.5.3, react 19.3.1, prisma 7.10.1, turbo 2.11.17, tailwind 4.3.5,
   prettier 3.10.3 (Prisma stays on 7.x by policy).
 
@@ -46,6 +72,7 @@ PRs: #2 (with A0.0.6)
 ## [A0.0.6] — 2026-12-20
 
 ### Added
+
 - `@otaku-sync/sync-core`: platform types (10 trackers), timestamp-driven
   per-field conflict resolution, zod boundary schemas, `PlatformAdapter`
   contract + registry, 23 node:test specs, turbo `test` task.
@@ -55,6 +82,7 @@ PR: #2
 ## [A0.0.5] — 2026-12-18
 
 ### Fixed
+
 - `Cannot find module '.prisma/client/default'` under Prisma 7: migrated to
   the `prisma-client` generator with local output, wired `db:generate` into
   turbo (build/check-types/dev + globalEnv), fixed 4 pre-existing type

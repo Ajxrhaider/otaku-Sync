@@ -75,7 +75,10 @@ export async function POST(request: NextRequest) {
         { error: "Too many sync requests — slow down." },
         {
           status: 429,
-          headers: { ...corsHeaders, "Retry-After": String(limit.retryAfterSec) },
+          headers: {
+            ...corsHeaders,
+            "Retry-After": String(limit.retryAfterSec),
+          },
         },
       );
     }

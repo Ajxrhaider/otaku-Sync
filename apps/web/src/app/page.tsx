@@ -5,6 +5,7 @@
 // to /dashboard so the page doubles as a clean entry point for the app.
 import { signIn, auth } from "@/auth";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 
 // Feature highlights rendered on the landing card. Kept as data so copy
 // changes never touch markup structure.
@@ -86,6 +87,27 @@ export default async function Home() {
           Free and open source · Works on desktop and mobile viewports
         </p>
       </div>
+
+      {/* Footer — quiet utility links (internal routes → Next Link) */}
+      <footer className="mt-8 text-xs text-gray-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <Link
+          href="/api/health"
+          className="hover:text-gray-400 transition-colors"
+        >
+          Status
+        </Link>
+        <span aria-hidden>·</span>
+        <a
+          href="https://github.com/Ajxrhaider/otaku-Sync"
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-gray-400 transition-colors"
+        >
+          GitHub
+        </a>
+        <span aria-hidden>·</span>
+        <span>AniList · MyAnimeList · Kitsu · Simkl · Shikimori</span>
+      </footer>
     </main>
   );
 }
