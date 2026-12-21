@@ -186,6 +186,49 @@ if (!skipEnv) {
       );
     }
 
+    // ── Auth tables: DATABASE_URL set ≠ schema pushed ──────────────
+    // The worst possible time to discover `pnpm db:push` never ran is the
+    // first sign-in: relation "users" does not exist → AdapterError →
+    // Next's generic "Server error" screen. DATABASE_URL presence (above)
+    // proves nothing about tables — ask the database itself. The checker
+    // resolves the URL with the same chain as prisma.config.ts and prints
+    // one JSON line; values never leave it.
+    if (env.DATABASE_URL) {
+      const probe = spawnSync(
+        "node",
+        [path.join(root, "packages/db/scripts/check-auth-tables.mjs")],
+        { encoding: "utf8", timeout: 15000, env: process.env },
+      );
+      let report = null;
+      try {
+        report = JSON.parse(String(probe.stdout || "").trim());
+      } catch {
+        // Missing script or non-JSON output — reported below, not fatal.
+      }
+      if (report && report.ok === false && Array.isArray(report.missingAuth)) {
+        if (report.legacyOnly && report.legacy?.length) {
+          issues.push(
+            `Auth tables exist under legacy Prisma names (${report.legacy.join(", ")}) but @auth/pg-adapter queries lowercase — re-run: pnpm db:push (recreates them from the current schema).`,
+          );
+        } else if (report.missingAuth.length > 0) {
+          issues.push(
+            `Auth tables missing in the database: ${report.missingAuth.join(", ")} — run: pnpm db:push (one-time schema push; sign-in cannot work without it).`,
+          );
+        }
+        if (report.missingRaw?.length) {
+          warnings.push(
+            `Raw-SQL table(s) missing: ${report.missingRaw.join(", ")} — run pnpm db:push to create them (tracker features fall back to Prisma where implemented).`,
+          );
+        }
+      } else if (report && report.error) {
+        warnings.push(`Could not verify auth tables: ${report.error}.`);
+      } else if (!report) {
+        warnings.push(
+          "Could not verify auth tables (checker produced no output).",
+        );
+      }
+    }
+
     // ── Diagnostics: why a provider is off ──────────────────────────
     // Half-configured pairs (id set, secret blank) and near-miss key
     // names — the two mistakes that look identical to the user ("still

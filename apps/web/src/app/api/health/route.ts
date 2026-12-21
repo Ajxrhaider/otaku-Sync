@@ -12,6 +12,7 @@ import { prisma } from "@otaku-sync/db";
 import { APP_VERSION } from "@/lib/version";
 import { getGoogleCredentials } from "@/lib/google-keys";
 import { getEnvDiagnostics } from "@/lib/env-scan";
+import { checkAuthTables } from "@/lib/auth-tables";
 
 export const dynamic = "force-dynamic"; // never cached by the router
 
@@ -36,6 +37,11 @@ export async function GET(request: Request) {
     database = "down";
   }
 
+  // Auth-table existence (only meaningful once the DB answered): missing
+  // tables = every sign-in dies with AdapterError until `pnpm db:push`
+  // runs. Names/booleans only; null when the database is unreachable.
+  const authTables = database === "up" ? await checkAuthTables() : null;
+
   const latencyMs = Number(process.hrtime.bigint() - started) / 1e6;
 
   // Cheap filesystem scan (directory listings only) — runs on every probe,
@@ -52,6 +58,12 @@ export async function GET(request: Request) {
       // actually serving traffic.
       version: APP_VERSION,
       database,
+      // Missing auth tables → sign-in 500s with `relation "users" does not
+      // exist` until `pnpm db:push` runs; null when the DB is unreachable.
+      authTables:
+        authTables === null
+          ? null
+          : { ok: authTables.ok, missing: [...authTables.missing] },
       // Provider configuration as booleans (never values) — lets external
       // monitors and the extension check which integrations are live.
       providers: {

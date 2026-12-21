@@ -19,6 +19,17 @@ generator client {
 // =========================================================================
 // 1. AUTH.JS CORE SCHEMA (For Google Login & Platform Management)
 // =========================================================================
+//
+// TABLE NAMES ARE MAPPED ON PURPOSE. @auth/pg-adapter (auth.ts) issues raw
+// SQL against lowercase tables — users, accounts, sessions,
+// verification_token — and lib/trackers.ts / lib/sign-in-methods.ts do the
+// same for tracker_credentials (legacy schema.sql shape). Without @@map,
+// `prisma db push` creates PascalCase tables ("User", "Account", …) and the
+// FIRST sign-in dies with: error: relation "users" does not exist
+// (AdapterError → /api/auth/error?error=Configuration "Server error").
+// Column names need no mapping: the adapter quotes camelCase exactly as
+// Prisma emits it ("userId", "sessionToken", "providerAccountId",
+// "emailVerified").
 
 model User {
   // dbgenerated (NOT cuid): the Auth.js pg adapter writes users/accounts/
@@ -33,7 +44,10 @@ model User {
   emailVerified DateTime?
   image         String?
   createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  // @default(now()) alongside @updatedAt: the Prisma client fills this on
+  // update, but @auth/pg-adapter's INSERT omits the column entirely —
+  // without a DB default the raw insert violates NOT NULL on first login.
+  updatedAt     DateTime           @default(now()) @updatedAt
   
   // NextAuth OAuth accounts (e.g., Google authentication entry)
   accounts      Account[]
@@ -43,6 +57,8 @@ model User {
   profile       UserProfile?
   credentials   TrackerCredential[]
   syncActivities SyncActivity[]
+
+  @@map("users")
 }
 
 model Account {
@@ -64,6 +80,9 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  // Adapter SQL: `insert into accounts ("userId", …)` / `join accounts a
+  // on u.id = a."userId"` — lowercase table, camel columns (no @map).
+  @@map("accounts")
 }
 
 model Session {
@@ -74,6 +93,9 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Adapter SQL: `insert into sessions ("userId", expires, "sessionToken")`.
+  @@map("sessions")
 }
 
 model VerificationToken {
@@ -82,6 +104,8 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+  // Adapter SQL uses the SINGULAR table: `INSERT INTO verification_token …`.
+  @@map("verification_token")
 }
 
 // =========================================================================
@@ -107,19 +131,24 @@ model TrackerCredential {
   
   // 'myanimelist', 'anilist', 'kitsu', 'simkl', 'shikimori', 'mangaupdates', etc.
   platform        String    
-  trackerUsername String    // The username on the target platform
+  // Raw SQL column is `username` (legacy schema.sql + lib/trackers.ts:
+  // `SELECT platform, username FROM tracker_credentials`), so the Prisma
+  // field maps down; app code keeps using .trackerUsername.
+  trackerUsername String    @map("username") // The username on the target platform
   access_token    String    @db.Text
   refresh_token   String?   @db.Text
   expires_at      DateTime? // Essential for refreshing MAL/Simkl tokens automatically
   sync_enabled    Boolean   @default(true)
   
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  // DB default for raw INSERTs (lib/trackers.ts omits this column).
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   // A user can only link ONE account per platform
 
   @@unique([userId, platform])
   @@index([platform])
+  @@map("tracker_credentials")
 }
 
 // =========================================================================

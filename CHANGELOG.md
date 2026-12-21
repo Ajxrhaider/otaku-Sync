@@ -8,6 +8,36 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.18] — 2026-12-21
+
+### Fixed
+
+- **Sign-in no longer dies on `relation "users" does not exist`**
+  (user report: Google consent succeeds, then NextAuth shows the bare
+  "Server error" screen). Root cause: `schema.prisma` never mapped model
+  names to the lowercase tables `@auth/pg-adapter` queries with raw SQL —
+  `prisma db push` created `"User"`/`"Account"`/… while the adapter asks
+  for `users`/`accounts`/`sessions`/`verification_token`. The schema now
+  carries `@@map` for those four plus `tracker_credentials` (raw SQL in
+  `lib/trackers.ts` / legacy `schema.sql` uses `username`, so
+  `trackerUsername` maps down too), and `updatedAt` gained a DB default so
+  the adapter's column-omitting INSERTs satisfy NOT NULL.
+- **The failure now diagnoses itself** instead of "check the server logs":
+  - `pnpm preflight` probes the database (same `DATABASE_URL` chain as
+    `prisma.config.ts`) and fails with _"Auth tables missing … run: pnpm
+    db:push"_, including a distinct message when tables exist under
+    legacy PascalCase names and must be re-pushed.
+  - `/status` and `/api/health` (`authTables` block) report
+    missing-table state by name; health stays `null` when the DB is down.
+  - Auth.js errors route through a new **`/auth/error` page**
+    (`pages: { error }` in `auth.ts`): maps the code to a plain-language
+    cause, runs the live table probe, and prints the one-command fix —
+    no log digging.
+
+### Changed
+
+- Version → A0.0.18.
+
 ## [0.0.17] — 2026-12-21
 
 ### Fixed
