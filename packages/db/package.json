@@ -6,7 +6,7 @@
   "scripts": {
     "generate": "prisma generate",
     "db:generate": "prisma generate",
-    "push": "prisma db push",
+    "push": "node ../../scripts/require-db-url.mjs && prisma db push",
     "studio": "prisma studio"
   },
   "dependencies": {

@@ -4,7 +4,9 @@
   "scripts": {
     "build": "turbo run build",
     "db:generate": "turbo run db:generate",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --filter=web --filter=docs --env-mode=loose",
+    "dev:ext": "turbo run dev --filter=extension --env-mode=loose",
+    "dev:all": "turbo run dev --env-mode=loose",
     "lint": "turbo run lint",
     "test": "turbo run test",
     "preflight": "node scripts/doctor.mjs",
