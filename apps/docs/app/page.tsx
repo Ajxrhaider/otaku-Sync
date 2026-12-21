@@ -78,6 +78,11 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
     purpose:
       "Kitsu connect — needs NO keys at all (password grant; set both only with your own Kitsu app registration)",
   },
+  {
+    key: "SIMKL_CLIENT_ID / SIMKL_CLIENT_SECRET / SIMKL_REDIRECT_URI",
+    purpose:
+      "Simkl OAuth V2 connect (PKCE S256; register at simkl.com/settings/developer, redirect URI exact-match)",
+  },
 ];
 
 const ROUTES: Array<{ route: string; purpose: string }> = [
@@ -134,6 +139,10 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
   {
     route: "GET /api/connect/myanimelist[/callback]",
     purpose: "MyAnimeList OAuth start / exchange (state + PKCE)",
+  },
+  {
+    route: "GET /api/connect/simkl[/callback]",
+    purpose: "Simkl OAuth V2 start / exchange (PKCE S256 + refresh pair)",
   },
 ];
 
@@ -419,6 +428,23 @@ export default function Home() {
                 <code>{"{origin}/api/connect/myanimelist/callback"}</code> →{" "}
                 <code>MAL_CLIENT_ID</code> + <code>MAL_CLIENT_SECRET</code> +{" "}
                 <code>MAL_REDIRECT_URI</code> (same URL)
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>Simkl</strong> (sign-in + tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                simkl.com/settings/developer → “Create new app” (free, no
+                approval; client type{" "}
+                <strong>Server apps &amp; services</strong> — permanent choice)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                OAuth V2 app; redirect must match byte-for-byte{" "}
+                <code>{"{origin}/api/connect/simkl/callback"}</code> →{" "}
+                <code>SIMKL_CLIENT_ID</code> + <code>SIMKL_CLIENT_SECRET</code>{" "}
+                + <code>SIMKL_REDIRECT_URI</code> (same URL; PKCE S256 — V1
+                client ids cannot be upgraded)
               </td>
             </tr>
             <tr>

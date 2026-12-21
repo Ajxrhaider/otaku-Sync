@@ -1,11 +1,11 @@
 // apps/web/src/app/api/credentials/test/route.ts
 //
 // POST /api/credentials/test — "Test connection" for one linked tracker.
-// Body: { platform: "anilist" | "myanimelist" | "kitsu" }.
+// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
-// to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`),
-// so a revoked or expired
+// to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
+// Simkl `users/settings`), so a revoked or expired
 // token is surfaced in Settings instead of failing silently on the next
 // sync. Never echoes the token or raw provider payloads — only
 // { ok, username } or a generic error. Rate-limited 10/min/user; provider
@@ -16,7 +16,7 @@ import { getAccessToken } from "@/lib/trackers";
 import { rateLimit } from "@/lib/rate-limit";
 
 // Same allowlist as DELETE /api/credentials — only wired flows exist.
-const ALLOWED_PLATFORMS = new Set(["anilist", "myanimelist", "kitsu"]);
+const ALLOWED_PLATFORMS = new Set(["anilist", "myanimelist", "kitsu", "simkl"]);
 
 // Provider fetch timeout (AbortSignal.timeout is Node 18+).
 const PROVIDER_TIMEOUT_MS = 8_000;
@@ -74,6 +74,21 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Provider "who am I" probes ────────────────────────────────
+    if (platform === "simkl") {
+      // Same helper the connect route uses, so a token that connects
+      // also tests green (and vice versa).
+      const { fetchSimklSelf } = await import("@/lib/simkl");
+      try {
+        const identity = await fetchSimklSelf(token);
+        return NextResponse.json({ ok: true, username: identity.name });
+      } catch {
+        return NextResponse.json(
+          { ok: false, error: "Simkl rejected the stored token." },
+          { status: 502 },
+        );
+      }
+    }
+
     if (platform === "kitsu") {
       // JSON:API self lookup — same helper the connect route uses, so a
       // token that connects also tests green (and vice versa).

@@ -74,6 +74,11 @@ export async function GET(request: Request) {
         anilist:
           nonEmpty("ANILIST_CLIENT_ID") && nonEmpty("ANILIST_CLIENT_SECRET"),
         myanimelist: nonEmpty("MAL_CLIENT_ID") && nonEmpty("MAL_CLIENT_SECRET"),
+        // Simkl V2 needs the full triple (id + secret + exact redirect).
+        simkl:
+          nonEmpty("SIMKL_CLIENT_ID") &&
+          nonEmpty("SIMKL_CLIENT_SECRET") &&
+          nonEmpty("SIMKL_REDIRECT_URI"),
       },
       // Env discovery: which .env files exist + why a provider is off —
       // half-configured pairs, wrong-name keys, blank template keys, and

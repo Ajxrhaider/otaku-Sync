@@ -82,6 +82,11 @@ function envFilesIn(dir: string): string[] {
 
 // Sign-in credential keys — used ONLY for the "files exist but nothing
 // is filled in" startup warning (names never values are printed).
+// Sign-in credential keys that silence the "unfilled templates" warning
+// below. MUST stay in sync with lib/env-scan.ts CREDENTIAL_KEYS — this
+// list drifted once already (missing KITSU_* and SIMKL_*), which made a
+// Simkl-only deployment warn "no sign-in key has a value" while its
+// keys were set.
 const CREDENTIAL_KEYS = [
   "ANILIST_CLIENT_ID",
   "ANILIST_CLIENT_SECRET",
@@ -91,6 +96,10 @@ const CREDENTIAL_KEYS = [
   "AUTH_GOOGLE_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
+  "KITSU_CLIENT_ID",
+  "KITSU_CLIENT_SECRET",
+  "SIMKL_CLIENT_ID",
+  "SIMKL_CLIENT_SECRET",
 ];
 
 function loadRootEnv(): void {

@@ -45,6 +45,13 @@ const TRACKERS = [
     // Posted to by the inline credential form (no redirect flow exists).
     connectHref: "/api/connect/kitsu",
   },
+  {
+    platform: "simkl",
+    name: "Simkl",
+    initials: "SK",
+    accent: "bg-emerald-600",
+    connectHref: "/api/connect/simkl",
+  },
 ] as const;
 
 // Server action: invalidate the session and return to the landing page.

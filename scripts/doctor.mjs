@@ -166,6 +166,10 @@ if (!skipEnv) {
       ["MAL_CLIENT_ID", "MyAnimeList connect flow"],
       ["MAL_CLIENT_SECRET", "MyAnimeList connect flow"],
       ["MAL_REDIRECT_URI", "MyAnimeList connect flow"],
+      // Simkl AUTH V2 — all three required together (lib/simkl.ts).
+      ["SIMKL_CLIENT_ID", "Simkl connect flow"],
+      ["SIMKL_CLIENT_SECRET", "Simkl connect flow"],
+      ["SIMKL_REDIRECT_URI", "Simkl connect flow (exact match)"],
       // Kitsu needs NO keys (password grant — lib/kitsu.ts); the pair is
       // only honored when a deployment somehow has its own registration.
       ["KITSU_CLIENT_ID", "optional Kitsu app registration"],
@@ -242,6 +246,7 @@ if (!skipEnv) {
       ["MyAnimeList", "MAL_CLIENT_ID", "MAL_CLIENT_SECRET"],
       ["Google", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
       ["Google (alias)", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+      ["Simkl", "SIMKL_CLIENT_ID", "SIMKL_CLIENT_SECRET"],
       // Optional pair — half-set still means a mistake worth flagging.
       ["Kitsu (optional)", "KITSU_CLIENT_ID", "KITSU_CLIENT_SECRET"],
     ];
@@ -289,6 +294,9 @@ if (!skipEnv) {
           "GOOGLE_CLIENT_SECRET",
           "KITSU_CLIENT_ID",
           "KITSU_CLIENT_SECRET",
+          "SIMKL_CLIENT_ID",
+          "SIMKL_CLIENT_SECRET",
+          "SIMKL_REDIRECT_URI",
           "AUTH_SECRET",
           "DATABASE_URL",
         ].includes(key) &&

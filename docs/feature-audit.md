@@ -109,3 +109,9 @@ behind it. Update this file in the same PR that changes an area's status.
 | Kitsu allowlisted on credentials DELETE + Test connection | ✅ fixed           | ALLOWED_PLATFORMS + kitsu self probe in api/credentials{,/test}                                                   |
 | Kitsu in setup matrix / env-scan / preflight / health     | ✅ live            | setup-status row (no key needed), KITSU_* recognized + half-pair warnings, providers.kitsu=true                   |
 | Kitsu documented (env templates, README, docs)            | ✅ live            | both .env.example blocks, README setup row 5, docs key + route tables                                             |
+| Simkl sign-in + connect (AUTH V2, PKCE S256)              | ✅ live            | lib/simkl.ts + api/connect/simkl{,/callback}; authorize simkl.com → token api.simkl.com; dual flow like MAL       |
+| Simkl token read-through + rotation                       | ✅ live            | lib/simkl-refresh.ts — 7d access / 180d sliding refresh, 5-min buffer, mirrors mal-refresh.ts                     |
+| Simkl allowlisted on credentials DELETE + Test connection | ✅ fixed           | ALLOWED_PLATFORMS + users/settings probe in api/credentials{,/test}                                               |
+| Simkl in setup matrix / env-scan / preflight / health     | ✅ live            | setup-status SIMKL_* row, env-scan keys, doctor optional + half-pair lists, providers.simkl                       |
+| Simkl documented (env templates, README, docs)            | ✅ live            | both .env.example blocks, README setup row 6, docs keys + ROUTES + registration table                             |
+| Settings provider labels for Simkl + Kitsu                | ✅ fixed           | sign-in-methods PROVIDER_ORDER/LABELS (kitsu previously fell back to the raw id)                                  |

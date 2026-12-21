@@ -42,6 +42,17 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
   },
   {
+    label: "Simkl sign-in + connect (SIMKL_* keys)",
+    // Needs the full V2 triple — client_id + client_secret + an exact
+    // redirect URI (see lib/simkl.ts). Registration is free at
+    // simkl.com/settings/developer/.
+    ok: Boolean(
+      process.env.SIMKL_CLIENT_ID &&
+      process.env.SIMKL_CLIENT_SECRET &&
+      process.env.SIMKL_REDIRECT_URI,
+    ),
+  },
+  {
     label: "Kitsu sign-in + connect (no key needed)",
     // Always ready: Kitsu has no browser authorization flow and no app
     // registration to obtain — the connect form exchanges credentials

@@ -91,6 +91,8 @@ const CREDENTIAL_KEYS = [
   // self-hosted app registration is honored when both halves are set.
   "KITSU_CLIENT_ID",
   "KITSU_CLIENT_SECRET",
+  "SIMKL_CLIENT_ID",
+  "SIMKL_CLIENT_SECRET",
   "AUTH_SECRET",
 ] as const;
 
