@@ -8,6 +8,44 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.20] — 2026-12-21
+
+### Added
+
+- **Simkl integration (sign-in + tracker connect)** — the fourth
+  platform, and the first standard OAuth consent flow since MAL: Simkl
+  **AUTH V2** with mandatory PKCE (S256) + refresh-token rotation,
+  chosen over V1 because Simkl retires `/oauth/*` around April 2027 and
+  a V1 client_id cannot be upgraded.
+  - `lib/simkl.ts` — authorize on **simkl.com**, token exchange on
+    **api.simkl.com** (the two-host rule that causes most Simkl
+    integration 404s); every API call carries the required
+    `client_id`/`app-name`/`app-version` query params + `User-Agent`;
+    `exchangeSimklCode` / `refreshSimklToken` / `fetchSimklSelf`
+    (`GET /users/settings`).
+  - `lib/simkl-refresh.ts` — read-through accessor mirroring
+    `mal-refresh.ts`: 7-day access tokens rotate through the 180-day
+    sliding refresh token with a 5-minute expiry buffer.
+  - `api/connect/simkl` + `/callback` — mirrors the MAL flow exactly:
+    15 starts/min and 30 callbacks/min per IP, state + PKCE cookies,
+    state/verifier validated before cookie delete (booleans only),
+    dual-purpose contract (signed-out → provision session + auto-link
+    via `simkl-<id>@users.otaku-sync.local`; signed-in → link only),
+    single-use code honored (failures never retry the code).
+  - Wired through: landing gated button (`simklOn` counts toward
+    `methodCount`), dashboard Simkl card, `ALLOWED_PLATFORMS` on
+    credentials DELETE + Test-connection (Simkl self probe), setup
+    checklist row, env-scan keys, preflight optional/half-pair lists,
+    `providers.simkl` on `/api/health`, Settings provider labels
+    (Simkl + Kitsu), both `.env.example`, README setup row 6, docs key
+    - route + registration tables.
+  - Registration: `simkl.com/settings/developer/` → Create new app →
+    client type **Server apps & services**; redirect URI exact-match.
+
+### Changed
+
+- Version → A0.0.20.
+
 ## [0.0.19] — 2026-12-21
 
 ### Added
