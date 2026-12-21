@@ -17,7 +17,7 @@ import { auth } from "@/auth";
 import { prisma } from "@otaku-sync/db";
 import { getAccessToken } from "@/lib/trackers";
 import { findAnimeMappingByPlatform } from "@/lib/mapping-resolver";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 
 // Helper for CORS headers. `*` is acceptable here because the route
 // requires a session cookie (SameSite=Lax → never sent cross-site) and we
@@ -42,6 +42,17 @@ function isTrustedOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true; // curl / server-to-server
 
+  // 1) Same-origin: compare against the URL the request actually arrived
+  //    on. Works even when NEXT_PUBLIC_APP_URL is unset or the app sits
+  //    behind a reverse proxy that rewrites the public origin — without
+  //    this fallback every browser POST 403'd in those setups.
+  try {
+    if (new URL(origin).origin === new URL(request.url).origin) return true;
+  } catch {
+    // fall through
+  }
+
+  // 2) Configured public origin (NEXT_PUBLIC_APP_URL), when present.
   const appUrl = process.env.NEXT_PUBLIC_APP_URL;
   if (appUrl) {
     try {

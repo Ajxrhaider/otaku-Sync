@@ -9,7 +9,11 @@ const COMMANDS: Array<{ cmd: string; what: string }> = [
   { cmd: "pnpm install", what: "Install every workspace dependency" },
   {
     cmd: "pnpm preflight",
-    what: "Preflight check: env vars, generated client, Node version",
+    what: "Preflight check: env vars, generated client, Node version (--fix auto-repairs)",
+  },
+  {
+    cmd: "pnpm verify",
+    what: "Full local gate: format + preflight + types + lint + test + build",
   },
   {
     cmd: "pnpm db:generate",
@@ -363,6 +367,25 @@ export default function Home() {
 curl -fsSL https://get.pnpm.io/install.sh | sh -
 pnpm install && pnpm preflight`}
         </pre>
+        <p style={{ marginBottom: ".5rem" }}>
+          <strong>
+            <code>NEXT_PUBLIC_APP_URL is not a valid absolute URL</code>
+          </strong>{" "}
+          — the value in <code>apps/web/.env.local</code> must include the
+          scheme: <code>http://localhost:3000</code> for local,{" "}
+          <code>https://osw.hizakilabs.com</code> for production. Preflight
+          prints the offending value it found — check with{" "}
+          <code>grep NEXT_PUBLIC_APP_URL apps/web/.env.local</code>.
+        </p>
+        <p style={{ marginBottom: ".5rem" }}>
+          <strong>
+            <code>Prisma client not generated</code>
+          </strong>{" "}
+          — run <code>pnpm db:generate</code>, or auto-repair it (plus a missing{" "}
+          <code>.env.local</code> template) with{" "}
+          <code>pnpm preflight --fix</code>. Values you already set are never
+          rewritten.
+        </p>
         <p style={{ marginBottom: ".5rem" }}>
           <strong>
             <code>ERR_TOO_MANY_REDIRECTS</code> at /dashboard

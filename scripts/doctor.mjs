@@ -14,16 +14,23 @@
 //
 // Flags:
 //   --ci   skip env-var checks (CI has no .env secrets for this repo)
+//   --fix  auto-repair what is safe to repair: create apps/web/.env.local
+//          from the example when missing, and run `pnpm db:generate` when
+//          the generated Prisma client is absent. Values inside an existing
+//          .env are NEVER rewritten — bad values are still reported.
 
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const skipEnv = process.argv.includes("--ci");
+const fixMode = process.argv.includes("--fix");
 const issues = [];
 const warnings = [];
+// What --fix repaired this run (printed in the report).
+const fixed = [];
 
 // ── 1. Node version ─────────────────────────────────────────────────────
 const major = Number(process.versions.node.split(".")[0]);
@@ -64,13 +71,26 @@ if (!skipEnv) {
     path.join(root, ".env.local"),
     path.join(root, ".env"),
   ];
-  const envPath = envCandidates.find((p) => existsSync(p));
+  // `let`: --fix may seed this from the example template below.
+  let envPath = envCandidates.find((p) => existsSync(p));
 
   if (!envPath) {
-    issues.push(
-      "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values.",
-    );
-  } else {
+    const example = path.join(root, "apps/web/.env.example");
+    const target = path.join(root, "apps/web/.env.local");
+    if (fixMode && existsSync(example)) {
+      // Safe repair: seed .env.local from the committed template (values
+      // still need filling in, but the file now exists for Next to load).
+      copyFileSync(example, target);
+      fixed.push("created apps/web/.env.local from .env.example");
+      envPath = target;
+    } else {
+      issues.push(
+        "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values" +
+          (fixMode ? "" : " — or re-run with --fix to auto-copy the template."),
+      );
+    }
+  }
+  if (envPath) {
     // Minimal KEY=VALUE parser (good enough for preflight; does not handle
     // multi-line values, which this project does not use).
     const env = {};
@@ -106,12 +126,17 @@ if (!skipEnv) {
       issues.push("AUTH_SECRET is too short — use: openssl rand -base64 32");
     }
 
-    // NEXT_PUBLIC_APP_URL should be a parseable absolute URL.
+    // NEXT_PUBLIC_APP_URL must be a parseable absolute URL — show the
+    // offending value so the fix is obvious (a bare hostname without a
+    // scheme is the usual culprit, e.g. "osw.hizakilabs.com").
     if (env.NEXT_PUBLIC_APP_URL) {
       try {
         new URL(env.NEXT_PUBLIC_APP_URL);
       } catch {
-        issues.push("NEXT_PUBLIC_APP_URL is not a valid absolute URL.");
+        issues.push(
+          `NEXT_PUBLIC_APP_URL is not a valid absolute URL (got "${env.NEXT_PUBLIC_APP_URL}") — ` +
+            "it must include the scheme, e.g. http://localhost:3000 or https://osw.hizakilabs.com.",
+        );
       }
     }
   }
@@ -123,9 +148,30 @@ const generatedClient = path.join(
   "packages/db/src/generated/prisma/client.ts",
 );
 if (!existsSync(generatedClient)) {
-  issues.push(
-    "Prisma client not generated (packages/db/src/generated missing). Fix: pnpm db:generate",
-  );
+  if (fixMode) {
+    // Safe repair: regenerate through turbo (same command a human would
+    // run). Failure keeps the original issue so the report stays honest.
+    const gen = spawnSync("pnpm", ["db:generate"], {
+      cwd: root,
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    });
+    if (gen.status === 0 && existsSync(generatedClient)) {
+      fixed.push("generated the Prisma client (pnpm db:generate)");
+    } else {
+      issues.push(
+        "Prisma client not generated and `pnpm db:generate` failed (" +
+          (gen.stderr || gen.error?.message || `exit ${gen.status}`)
+            .split("\n")[0] +
+          "). Fix: pnpm db:generate",
+      );
+    }
+  } else {
+    issues.push(
+      "Prisma client not generated (packages/db/src/generated missing). Fix: pnpm db:generate" +
+        " — or re-run with pnpm preflight --fix to auto-run it.",
+    );
+  }
 }
 
 // ── 5. Workspace install ────────────────────────────────────────────────
@@ -197,6 +243,12 @@ try {
 
 // ── Report ──────────────────────────────────────────────────────────────
 console.log("\n🩺 Otaku Sync preflight\n");
+
+if (fixed.length > 0) {
+  console.log("Auto-fixed (--fix):");
+  for (const f of fixed) console.log(`  ✓  ${f}`);
+  console.log("");
+}
 
 if (warnings.length > 0) {
   console.log("Warnings:");

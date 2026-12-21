@@ -60,12 +60,15 @@ export function proxy(request: NextRequest) {
     response = NextResponse.next();
   }
 
-  // ── 2. Correlation id for API consumers and uptime probes ─────────
+  // ── 2. Correlation id + no-store for API responses ────────────────
   if (isApi) {
     response.headers.set(
       "x-request-id",
       request.headers.get("x-request-id") ?? crypto.randomUUID(),
     );
+    // Authenticated JSON must never be cached by shared proxies/CDNs —
+    // one user's credentials list must not be served to another.
+    response.headers.set("Cache-Control", "no-store");
   }
 
   // ── 3. Baseline security headers on every response ────────────────

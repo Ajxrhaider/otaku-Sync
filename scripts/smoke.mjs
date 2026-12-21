@@ -23,6 +23,7 @@ const CHECKS = [
   ["GET", "/settings", 307, "settings redirects signed-out users"],
   ["DELETE", "/api/credentials", 401, "disconnect guarded when logged out"],
   ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
+  ["OPTIONS", "/api/sync", 204, "sync CORS preflight answers (extension)"],
 ];
 
 let failed = 0;
@@ -47,14 +48,17 @@ for (const [method, path, expected, label] of CHECKS) {
   }
 }
 
-// Extra content assertions on the health payload.
+// Extra content assertions on the health payload (includes the release
+// version so a stale deployment is immediately visible in probes).
 try {
   const health = await fetch(`${base}/api/health`).then((r) => r.json());
   const shapeOk =
-    typeof health.status === "string" && typeof health.database === "string";
+    typeof health.status === "string" &&
+    typeof health.database === "string" &&
+    typeof health.version === "string";
   if (!shapeOk) failed += 1;
   console.log(
-    `  ${shapeOk ? "✓" : "✗"} health payload shape (status/database) — status=${health.status}`,
+    `  ${shapeOk ? "✓" : "✗"} health payload shape (status/database/version) — status=${health.status} version=${health.version ?? "?"}`,
   );
 } catch {
   failed += 1;

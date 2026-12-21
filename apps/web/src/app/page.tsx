@@ -109,6 +109,15 @@ export default async function Home({
         </Link>
         <span aria-hidden>·</span>
         <a
+          href="https://github.com/Ajxrhaider/otaku-Sync#readme"
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-gray-400 transition-colors"
+        >
+          Docs
+        </a>
+        <span aria-hidden>·</span>
+        <a
           href="https://github.com/Ajxrhaider/otaku-Sync"
           target="_blank"
           rel="noreferrer"

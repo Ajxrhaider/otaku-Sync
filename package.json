@@ -8,6 +8,7 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "preflight": "node scripts/doctor.mjs",
+    "verify": "pnpm format:check && node scripts/doctor.mjs --ci && turbo run check-types lint test build --env-mode=loose",
     "smoke": "node scripts/smoke.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,md}\"",

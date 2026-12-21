@@ -34,7 +34,8 @@ pnpm check-types    # tsc across every workspace
 pnpm test           # node:test suites (sync-core: 23 specs)
 pnpm lint           # eslint across the monorepo
 pnpm db:generate    # regenerate the Prisma client
-pnpm preflight      # environment/config preflight
+pnpm preflight      # environment/config preflight (--fix auto-repairs)
+pnpm verify         # full local gate: format + preflight + types + lint + test + build
 pnpm smoke          # HTTP smoke test (start `pnpm dev` first)
 pnpm format         # prettier --write
 ```
@@ -91,6 +92,24 @@ pnpm install && pnpm preflight
 ```
 
 `pnpm preflight` detects this exact failure and prints the fix.
+
+**`NEXT_PUBLIC_APP_URL is not a valid absolute URL`** — the value in
+`apps/web/.env.local` must include the scheme. Preflight prints the
+offending value it found:
+
+```sh
+grep NEXT_PUBLIC_APP_URL apps/web/.env.local
+# local:  NEXT_PUBLIC_APP_URL=http://localhost:3000
+# prod:   NEXT_PUBLIC_APP_URL=https://osw.hizakilabs.com
+```
+
+**`Prisma client not generated`** — the generated client is gitignored
+and must exist before dev/build. Run `pnpm db:generate`, or auto-repair
+both this and a missing `.env.local` with:
+
+```sh
+pnpm preflight --fix
+```
 
 **Build fails fetching Google Fonts** — it shouldn't anymore: fonts are
 self-hosted via `@fontsource-variable/*` (no `fonts.googleapis.com` access

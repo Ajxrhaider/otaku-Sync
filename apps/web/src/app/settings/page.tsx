@@ -13,10 +13,8 @@ import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
+import { APP_VERSION } from "@/lib/version";
 import { DisconnectButton } from "./disconnect-button";
-
-// Bump with CHANGELOG.md releases — shown in the App section.
-const APP_VERSION = "A0.0.9";
 
 // Server action: invalidate the session and return to the landing page.
 async function handleSignOut() {
@@ -155,8 +153,15 @@ export default async function SettingsPage() {
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-gray-400">Documentation</dt>
-              <dd className="text-gray-500">
-                Repo README (docs app runs on port 3001 in dev)
+              <dd>
+                <a
+                  href="https://github.com/Ajxrhaider/otaku-Sync#readme"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-indigo-400 hover:underline"
+                >
+                  GitHub README ↗
+                </a>
               </dd>
             </div>
           </dl>

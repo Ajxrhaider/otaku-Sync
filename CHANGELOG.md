@@ -8,6 +8,8 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.10] — 2026-12-21
+
 ### Added
 
 - Voix-ERP-style methodology adoption: narrow CI gates (`.github/workflows/ci.yml`),
@@ -27,23 +29,45 @@ be real — never invented.
 - `pnpm format:check` CI gate; `apps/web` unit tests (node:test via tsx)
   for the rate limiter + client-IP helper; smoke suite extended to 11
   checks (`/settings` 307, `DELETE /api/credentials` 401).
+- **Dashboard summary stats** — trackers connected / sync events / last
+  sync cards (mobile-first grid, zero extra queries).
+- **`pnpm verify`** — one-command local gate: format:check → preflight
+  --ci → check-types → lint → test → build.
+- **`pnpm preflight --fix`** — auto-repairs a missing `.env.local`
+  (copies the template) and a missing Prisma client (runs
+  `pnpm db:generate`); never rewrites values you already set.
+- **Settings loading skeleton** (`settings/loading.tsx`) and root error
+  boundary (`global-error.tsx`) for layout-level failures.
+- `/api/health` now reports the release `version` (single source:
+  `lib/version.ts`, also read by the settings page).
+- Smoke suite → 12 checks (adds CORS `OPTIONS /api/sync` preflight and
+  health payload `version` assertion).
 
 ### Fixed
 
 - **Production `ERR_TOO_MANY_REDIRECTS` at /dashboard** (osw.hizakilabs.com):
   landing ⇄ dashboard mutual redirects looped when a session existed
   without `user.id` (or auth flapped between requests). Now: landing only
-  bounces on a *complete* session and never when `?from=dashboard`;
+  bounces on a _complete_ session and never when `?from=dashboard`;
   dashboard redirects to `/?from=dashboard` only when signed out and
   renders an inline "sign out and sign in again" card when the id is
   missing; the proxy's cookie presence-check matches any cookie containing
   `session` (all NextAuth name variants). Bounded to zero cycles.
 - `session.user.id` now guaranteed by `auth.ts` (adapter `user.id` with
   `token.sub` fallback) + a `next-auth.d.ts` type augmentation.
+- Preflight's invalid-`NEXT_PUBLIC_APP_URL` error now prints the offending
+  value plus the expected format (the user-reported setup failure).
+- `POST /api/sync` origin guard accepts same-origin requests by comparing
+  against the URL the request arrived on — no longer 403s when
+  `NEXT_PUBLIC_APP_URL` is unset or behind a reverse proxy.
+- Queue playground "Clear queue" reports failures inline instead of
+  claiming success blindly (disabled while in flight, like its siblings).
 
 ### Security
 
 - `X-Powered-By` header disabled (`poweredByHeader: false`).
+- `Cache-Control: no-store` on every `/api/*` response — authenticated
+  JSON can no longer be stored by shared proxies/CDNs.
 
 ### Changed
 

@@ -170,6 +170,48 @@ export default async function DashboardPage({
           </div>
         )}
 
+        {/* ── Summary stats ───────────────────────────────────────── */}
+        {/* Three at-a-glance cards: connection coverage, activity
+            volume, and recency. Data already fetched above — zero extra
+            queries. Grid is 2-up on phones, 3-up from lg (mobile first). */}
+        <section
+          aria-label="Sync summary"
+          className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6"
+        >
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Trackers connected
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {connectedSet.size}{" "}
+              <span className="text-sm font-medium text-gray-500">
+                / {TRACKERS.length}
+              </span>
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Sync events
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {history.length}
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20 col-span-2 lg:col-span-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Last sync
+            </p>
+            <p className="text-xl sm:text-2xl font-display font-bold text-gray-100 mt-1">
+              {history[0]
+                ? new Date(history[0].createdAt).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })
+                : "Never"}
+            </p>
+          </div>
+        </section>
+
         {/* ── Linked trackers ────────────────────────────────────── */}
         <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 shadow-xl shadow-black/20 mb-6">
           <h2 className="text-xl font-semibold mb-2 text-gray-200">

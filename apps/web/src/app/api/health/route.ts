@@ -7,6 +7,7 @@
 // probe from uptime monitors and Vercel deployment checks.
 import { NextResponse } from "next/server";
 import { prisma } from "@otaku-sync/db";
+import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic"; // never cached by the router
 
@@ -33,6 +34,10 @@ export async function GET(request: Request) {
     {
       status: database === "up" ? "ok" : "degraded",
       service: "otaku-sync-web",
+      // App version from the single source of truth (lib/version.ts) —
+      // lets uptime probes and the smoke suite confirm which release is
+      // actually serving traffic.
+      version: APP_VERSION,
       database,
       requestId,
       latencyMs: Math.round(latencyMs * 10) / 10,
