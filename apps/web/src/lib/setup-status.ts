@@ -73,6 +73,13 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ok: true,
   },
   {
+    label: "MangaUpdates sign-in + connect (no key needed)",
+    // Always ready: the MU API has no OAuth client registration — the
+    // connect form exchanges credentials for the session JWT directly
+    // (lib/mangaupdates.ts). Matches the always-on landing form.
+    ok: true,
+  },
+  {
     label: "Session secret (AUTH_SECRET)",
     ok: Boolean(process.env.AUTH_SECRET?.trim()),
   },

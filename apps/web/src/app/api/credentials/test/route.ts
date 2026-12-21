@@ -1,13 +1,14 @@
 // apps/web/src/app/api/credentials/test/route.ts
 //
 // POST /api/credentials/test — "Test connection" for one linked tracker.
-// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" }.
+// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangaupdates" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
 // to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
-// Simkl `users/settings`, Shikimori `/api/users/whoami` — the last one
-// rotates the ~1-day token through lib/shikimori-refresh.ts first), so a
-// revoked or expired
+// Simkl `users/settings`, Shikimori `/api/users/whoami` — rotates the
+// ~1-day token through lib/shikimori-refresh.ts first — and MangaUpdates
+// `/account/profile`, whose shared session dies when the member logs out
+// of the website), so a revoked or expired
 // token is surfaced in Settings instead of failing silently on the next
 // sync. Never echoes the token or raw provider payloads — only
 // { ok, username } or a generic error. Rate-limited 10/min/user; provider
@@ -24,6 +25,7 @@ const ALLOWED_PLATFORMS = new Set([
   "kitsu",
   "simkl",
   "shikimori",
+  "mangaupdates",
 ]);
 
 // Provider fetch timeout (AbortSignal.timeout is Node 18+).
@@ -82,6 +84,22 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Provider "who am I" probes ────────────────────────────────
+    if (platform === "mangaupdates") {
+      // Raw session JWT — MU has no refresh grant (re-login needs the
+      // password, which we never store), so a dead shared session is
+      // surfaced here as "rejected" → the user reconnects via the form.
+      const { fetchMangaupdatesSelf } = await import("@/lib/mangaupdates");
+      try {
+        const identity = await fetchMangaupdatesSelf(token);
+        return NextResponse.json({ ok: true, username: identity.name });
+      } catch {
+        return NextResponse.json(
+          { ok: false, error: "MangaUpdates rejected the stored session." },
+          { status: 502 },
+        );
+      }
+    }
+
     if (platform === "shikimori") {
       // Read-through refresh FIRST (access tokens last ~1 day — a raw
       // probe would 502 on every account older than a day), then the

@@ -71,6 +71,9 @@ export async function GET(request: Request) {
         // Kitsu needs no env keys at all (password grant, lib/kitsu.ts) —
         // the connect route ships with the app, so it is always live.
         kitsu: true,
+        // MangaUpdates likewise: no OAuth client exists to register
+        // (session JWT via PUT /account/login, lib/mangaupdates.ts).
+        mangaupdates: true,
         anilist:
           nonEmpty("ANILIST_CLIENT_ID") && nonEmpty("ANILIST_CLIENT_SECRET"),
         myanimelist: nonEmpty("MAL_CLIENT_ID") && nonEmpty("MAL_CLIENT_SECRET"),

@@ -26,6 +26,7 @@ import { signIn, auth } from "@/auth";
 import { getGoogleCredentials } from "@/lib/google-keys";
 import { getEnvDiagnostics } from "@/lib/env-scan";
 import { KitsuConnectForm } from "@/components/kitsu-connect-form";
+import { MangaupdatesConnectForm } from "@/components/mangaupdates-connect-form";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -83,8 +84,9 @@ export default async function Home({
   searchParams,
 }: {
   // Next 15+ exposes searchParams as a Promise in server components.
-  // connectError: flash from POST /api/connect/kitsu after a failed
-  // exchange (generic — never a provider payload).
+  // connectError: flash from POST /api/connect/{kitsu,mangaupdates}
+  // after a failed credential exchange (generic — never a provider
+  // payload).
   searchParams: Promise<{ from?: string; connectError?: string }>;
 }) {
   const session = await auth();
@@ -164,6 +166,18 @@ export default async function Home({
             minute.)
           </p>
         )}
+        {/* MangaUpdates login failed (wrong credentials, rate limit,
+            provider down) — POST /api/connect/mangaupdates flashed it. */}
+        {connectError === "mangaupdates" && (
+          <p
+            role="alert"
+            className="text-xs leading-relaxed bg-red-950/60 border border-red-900 text-red-300 rounded-lg px-3 py-2 text-left"
+          >
+            MangaUpdates sign-in didn&apos;t work — check your username and
+            password and try again. (Repeated attempts are rate-limited for a
+            minute.)
+          </p>
+        )}
         <div className="space-y-3">
           {/* Google — NextAuth server action, only when provider keys
               exist: an unconfigured provider answers 500 on
@@ -234,6 +248,14 @@ export default async function Home({
               before any AniList/MAL/Google keys exist. */}
           <KitsuConnectForm variant="landing" triggerClassName={btnBase} />
 
+          {/* MangaUpdates — always rendered for the same reason: no OAuth
+              client registration exists (session JWT via PUT
+              /account/login, see lib/mangaupdates.ts). */}
+          <MangaupdatesConnectForm
+            variant="landing"
+            triggerClassName={btnBase}
+          />
+
           {/* Nothing configured — disabled buttons + guidance. The copy
               is deliberately instructional (not an error): no keys are
               a fresh-clone state, not a fault. */}
@@ -262,7 +284,8 @@ export default async function Home({
                 Google keys to <code className="font-mono">.env.local</code> (in{" "}
                 <code className="font-mono">apps/web/</code> or the repo root —
                 both work) and restart the dev server — or skip keys entirely
-                and use <strong>Continue with Kitsu</strong> above, which needs
+                and use <strong>Continue with Kitsu</strong> or{" "}
+                <strong>Continue with MangaUpdates</strong> above, which need
                 none.
               </p>
 

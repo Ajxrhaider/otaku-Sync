@@ -8,6 +8,44 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.22] — 2026-12-21
+
+### Added
+
+- **MangaUpdates integration (sign-in + tracker connect)** — the sixth
+  platform, and the final tracker with a connect flow: like Kitsu it
+  uses the **credential-form** pattern, because the official MU API
+  (`api.mangaupdates.com`, OpenAPI 1.0.0) has **no OAuth client
+  registration and no consent screen** — `PUT /v1/account/login` mints
+  a session JWT from username + password (`context.session_token`),
+  sent as `Authorization: Bearer` on `GET /account/profile`.
+  - `lib/mangaupdates.ts` — login, profile identity
+    (`user_id` + `username`), JWT `exp` parsing for expiry, and the
+    mandatory identifying `User-Agent: otaku-sync/1.0 (+repo url)` on
+    every request (MU's Acceptable Use Policy throttles/blocks generic
+    UAs). **Never calls `POST /account/logout`** — MU has a single
+    shared session, so an API logout would kick the member out of their
+    browser session; a website-side logout simply invalidates our token
+    (the form's disclosure tells users to reconnect).
+  - `api/connect/mangaupdates` — mirrors the Kitsu route exactly:
+    form-or-JSON, 5 exchanges/min/IP (password oracle), dual-purpose
+    contract (signed-out → provision session + auto-link via
+    `mangaupdates-<id>@users.otaku-sync.local`; signed-in → link only),
+    303 redirects with `?connectError=mangaupdates`, password never
+    logged or stored.
+  - `components/mangaupdates-connect-form.tsx` — native
+    `<details>` + plain form POST (no-JS reveal/submit), orange
+    accent, transparency disclosure covering both the password
+    exchange and the single-session caveat.
+  - Wired through: always-on landing form + flash banner +
+    zero-methods copy, dashboard card (MU) rendering the form,
+    `ALLOWED_PLATFORMS` on credentials DELETE + Test connection
+    (`/account/profile` probe — surfaces a dead shared session),
+    setup-status always-ready row, `providers.mangaupdates` on
+    `/api/health`, Settings provider label/order, both `.env.example`
+    comment blocks (no keys), README setup row 8 (Vercel→9), docs key
+    - route + registration tables, feature-audit rows.
+
 ## [0.0.21] — 2026-12-21
 
 ### Added
