@@ -153,6 +153,22 @@ both this and a missing `.env.local` with:
 pnpm preflight --fix
 ```
 
+**Sign-in → "Server error — There is a problem with the server
+configuration"** (terminal shows `[auth][cause]: error: relation "users"
+does not exist`) — the database exists (the URL works) but the schema was
+never pushed. One-time fix from the repo root:
+
+```sh
+pnpm db:push     # creates users/accounts/sessions/verification_token
+pnpm dev         # restart, then sign in again
+```
+
+`pnpm preflight` now probes the database itself and fails with this same
+guidance before you ever reach the sign-in button; `/status` and
+`/auth/error` show the missing tables by name. (If preflight says the
+tables exist under legacy names like `"User"`, re-running `pnpm db:push`
+renames them to the lowercase tables the adapter queries.)
+
 **Build fails fetching Google Fonts** — it shouldn't anymore: fonts are
 self-hosted via `@fontsource-variable/*` (no `fonts.googleapis.com` access
 needed at build time).

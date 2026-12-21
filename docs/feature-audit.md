@@ -99,3 +99,8 @@ behind it. Update this file in the same PR that changes an area's status.
 | Credential sweep outside .env* files                    | ✅ fixed           | env-scan + preflight find provider keys in txt/json/backup; file+key names only                                   |
 | Empty-key messages name the file                        | ✅ fixed           | emptyKeyFiles map → landing + status panels show "(in apps/web/.env.local)"                                       |
 | Startup warning: files exist, no key values             | ✅ fixed           | next.config.ts logs a names-only warning for the unfilled-template state                                          |
+| Schema maps lowercase auth tables (@@map)               | ✅ fixed           | schema.prisma users/accounts/sessions/verification_token + tracker_credentials/username; adapter raw SQL matches  |
+| updatedAt DB default for adapter INSERTs                | ✅ fixed           | @default(now()) @updatedAt on User/TrackerCredential — pg-adapter omits the column on insert                      |
+| Preflight checks auth TABLES, not just DATABASE_URL     | ✅ fixed           | packages/db/scripts/check-auth-tables.mjs spawned by doctor.mjs; legacy PascalCase detection                      |
+| /status + /api/health report missing auth tables        | ✅ fixed           | lib/auth-tables.ts (15 s cache, names only) → amber banner on /status, authTables block in health                 |
+| /auth/error page maps codes + live table probe          | ✅ fixed           | auth.ts pages.error → app/auth/error/page.tsx replaces NextAuth's bare "Server error" screen                      |
