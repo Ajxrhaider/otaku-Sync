@@ -434,7 +434,9 @@ export default function Home() {
           (signed in) shows which keys are live. AniList and MyAnimeList keys
           double as sign-in methods — the landing page shows &quot;Continue with
           AniList / MyAnimeList&quot; whenever they are set, so Google keys are
-          optional.
+          optional. <strong>No API key exists for Jikan</strong> (jikan.moe) or
+          AniList&apos;s GraphQL API — both are open and keyless, so there is
+          nothing to register for them.
         </p>
       </section>
 

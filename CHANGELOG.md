@@ -8,6 +8,48 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.14] — 2026-12-21
+
+### Added
+
+- **Real sign-in methods in Settings → Account**: the line under the
+  display name now lists the providers actually linked to the account
+  ("Signed in via AniList", or "Sign-in methods: Google · AniList" when
+  several) via `lib/sign-in-methods.ts` — dual-source read (raw
+  `accounts` table + Prisma `Account`) that soft-fails to a hidden line
+  when the database is unreachable.
+- **Session-secret visibility**: a "Session secret (AUTH_SECRET)" row in
+  the Setup status checklist (Settings + /status) and an `authSecret`
+  enum (`set` / `dev-fallback` / `missing`) in `GET /api/health`, so
+  operators can spot MissingSecret-class misconfiguration from a probe —
+  never the value itself.
+- **Keyless-API notes** in README, the docs guide, and `.env.example`:
+  Jikan (jikan.moe) and AniList's GraphQL API are open and keyless —
+  there is no API key to obtain, and the app never requires one.
+
+### Fixed
+
+- **Landing setup notice now links its guide**: "Get your API keys" in
+  the zero-methods notice is a real link to the README guide (it
+  previously referenced a guide that wasn't clickable — the exact dead
+  end a fresh clone hits).
+- **Synthetic provider emails hidden**: placeholder addresses
+  (`…@users.otaku-sync.local`) render as "No email on file" instead of
+  being shown as if they were a mailbox.
+- **Dashboard header wraps on narrow phones**: the sign-out / avatar /
+  Status / Settings group is `flex-wrap` — no horizontal overflow at
+  320 px viewports.
+- **OAuth callbacks rate-limited**: AniList and MyAnimeList callback
+  routes now bound token-exchange attempts to 30/min per IP with a
+  `Retry-After` header (the initiation routes were already limited; the
+  callbacks were the unbounded half).
+
+### Changed
+
+- Version → A0.0.14. Header comments added to every source file that
+  still lacked one (`[...nextauth]`, `/api/auth/session`, MAL connect,
+  `mal-refresh`, `trackers/types`, extension popup).
+
 ## [0.0.13] — 2026-12-21
 
 ### Added

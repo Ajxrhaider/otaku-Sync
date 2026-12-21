@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { upsertTrackerCredential } from "@/lib/trackers";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
   provisionOAuthSession,
   sessionCookieName,
@@ -37,6 +38,22 @@ const VIEWER_QUERY = `
 `;
 
 export async function GET(request: NextRequest) {
+  // Bounded callback hits per IP (30/min): the exchange below talks to a
+  // third-party token endpoint, so an unbounded route would let anyone
+  // grind code values against AniList from here. Real users produce ONE
+  // callback per sign-in/connect — the limit is far above human traffic.
+  const limit = rateLimit(
+    `oauth-cb-anilist:${clientIp(request.headers)}`,
+    30,
+    60_000,
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts — try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   const session = await auth();
   const signedIn = Boolean(session?.user?.id);
 

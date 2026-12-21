@@ -52,6 +52,17 @@ export async function GET(request: Request) {
           process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET,
         ),
       },
+      // Session-secret state as an ENUM, never the value: "set" when a
+      // real AUTH_SECRET is present, "dev-fallback" when it is empty and
+      // auth.ts is signing with the local development fallback, "missing"
+      // in production (where auth.ts refuses to start — preflight blocks
+      // that too). Lets an operator diagnose MissingSecret-class issues
+      // from a probe without ever exposing material.
+      authSecret: process.env.AUTH_SECRET?.trim()
+        ? "set"
+        : process.env.NODE_ENV === "production"
+          ? "missing"
+          : "dev-fallback",
       requestId,
       latencyMs: Math.round(latencyMs * 10) / 10,
       uptimeSec: Math.round(process.uptime()),

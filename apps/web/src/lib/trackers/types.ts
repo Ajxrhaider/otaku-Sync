@@ -1,3 +1,10 @@
+// apps/web/src/lib/trackers/types.ts
+//
+// Shared tracker-provider interfaces: the platform-adapter contract
+// (authorization URL → token exchange → progress sync → library fetch)
+// and the normalized user-library shape adapters return. Concrete
+// adapters (AniList, MyAnimeList, …) implement TrackerProvider; callers
+// depend only on these types so swapping an implementation never ripples.
 export interface TrackerProvider {
   platformName: string;
   getAuthorizationUrl(): string;

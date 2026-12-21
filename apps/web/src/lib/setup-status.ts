@@ -11,6 +11,9 @@
 // duty: they power the tracker-connect flow AND the landing page's
 // "Continue with AniList / MyAnimeList" sign-in buttons (a deployment
 // with no Google keys can still fully sign in — see lib/oauth-signin.ts).
+// The Session-secret row reflects AUTH_SECRET presence (trimmed): in dev
+// an empty value runs on auth.ts's local fallback (still worth setting),
+// in production preflight blocks the deploy without a real one.
 export type SetupRow = {
   /** Human-readable label shown in the checklist UI. */
   label: string;
@@ -32,6 +35,10 @@ export const SETUP_STATUS: readonly SetupRow[] = [
   {
     label: "MyAnimeList sign-in + connect",
     ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
+  },
+  {
+    label: "Session secret (AUTH_SECRET)",
+    ok: Boolean(process.env.AUTH_SECRET?.trim()),
   },
   { label: "Database", ok: Boolean(process.env.DATABASE_URL) },
 ] as const;

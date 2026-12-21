@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { upsertTrackerCredential } from "@/lib/trackers";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
   provisionOAuthSession,
   sessionCookieName,
@@ -28,6 +29,22 @@ import {
 } from "@/lib/oauth-signin";
 
 export async function GET(request: NextRequest) {
+  // Bounded callback hits per IP (30/min) — mirrors the AniList callback:
+  // the code+PKCE exchange below hits MAL's token endpoint, so the route
+  // must not be an unbounded proxy for grinding code values. One callback
+  // per real sign-in/connect keeps humans miles under the limit.
+  const limit = rateLimit(
+    `oauth-cb-mal:${clientIp(request.headers)}`,
+    30,
+    60_000,
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts — try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const state = searchParams.get("state");

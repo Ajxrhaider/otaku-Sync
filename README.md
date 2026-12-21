@@ -48,6 +48,12 @@ Register on these sites, then paste the values into
 `apps/web/.env.local` (local) **and** Vercel → Project → Settings →
 Environment Variables (production). Nothing else stores secrets.
 
+> **No API key exists for Jikan or AniList's GraphQL API** — both are
+> open and keyless (jikan.moe needs no registration at all). Nothing in
+> this repo asks for a Jikan key; every key below is optional, and you
+> only need **one** sign-in method (AniList is the easiest) to use the
+> app.
+
 | #   | Service                             | Where to register                                                                                                              | What to create                                                                                              | Values you get → env keys                                                                              |
 | --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 1   | **Google** (sign-in)                | <https://console.cloud.google.com> → APIs & Services → Credentials                                                             | OAuth client ID → **Web application**; Authorized redirect URI: `https://<origin>/api/auth/callback/google` | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`                                                                 |

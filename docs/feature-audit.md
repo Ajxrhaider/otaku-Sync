@@ -77,3 +77,11 @@ behind it. Update this file in the same PR that changes an area's status.
 | DB defaults for raw Auth.js writes                    | ✅ live            | User/Account/Session/TrackerCredential ids: `dbgenerated("gen_random_uuid()")` — pg-adapter INSERTs omit id       |
 | `pnpm db:push` root alias                             | ✅ live            | one-word schema push; README/docs updated                                                                         |
 | Root turbo scripts all `--env-mode=loose`             | ✅ live            | build/db:generate/lint/test/check-types now pass operator env (was: strict strips it)                             |
+| Settings shows real sign-in methods                   | ✅ fixed           | lib/sign-in-methods.ts dual-source read; replaces hardcoded "Signed in via Google"                                |
+| Synthetic provider emails hidden                      | ✅ fixed           | `…@users.otaku-sync.local` placeholders render as "No email on file"                                              |
+| Landing setup notice links its guide                  | ✅ fixed           | "Get your API keys" is a real link (README anchor) — the setup walkthrough is one click away                      |
+| Session-secret visibility                             | ✅ live            | Setup status row + `/api/health` `authSecret` enum (set / dev-fallback / missing)                                 |
+| OAuth callback rate limiting                          | ✅ live            | AniList/MAL callbacks: 30/min/IP with Retry-After (initiation routes were already limited)                        |
+| Dashboard header wraps on narrow phones               | ✅ fixed           | button group flex-wrap — no horizontal overflow at 320 px                                                         |
+| Keyless-API notes (Jikan / AniList GraphQL)           | ✅ live            | README + docs + .env.example: no key exists to obtain; nothing to register                                        |
+| Header comments on every source file                  | ✅ live            | audit found 6 files without headers — all annotated                                                               |
