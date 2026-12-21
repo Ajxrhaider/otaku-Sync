@@ -76,9 +76,22 @@ const shikimoriOn = Boolean(
   process.env.SHIKIMORI_CLIENT_SECRET?.trim() &&
   process.env.SHIKIMORI_REDIRECT_URI?.trim(),
 );
-const methodCount = [googleOn, anilistOn, malOn, simklOn, shikimoriOn].filter(
-  Boolean,
-).length;
+// MangaBaka — confidential OAuth Web client with PKCE S256 (see
+// lib/mangabaka.ts): client_id + client_secret + an exact redirect
+// URI, or the consent bounce can never return.
+const mangabakaOn = Boolean(
+  process.env.MANGABAKA_CLIENT_ID?.trim() &&
+  process.env.MANGABAKA_CLIENT_SECRET?.trim() &&
+  process.env.MANGABAKA_REDIRECT_URI?.trim(),
+);
+const methodCount = [
+  googleOn,
+  anilistOn,
+  malOn,
+  simklOn,
+  shikimoriOn,
+  mangabakaOn,
+].filter(Boolean).length;
 
 export default async function Home({
   searchParams,
@@ -166,6 +179,20 @@ export default async function Home({
             minute.)
           </p>
         )}
+        {/* MangaBaka exchange failed (bad code/state, provider down) —
+            the callback answered with a JSON error; the more common
+            misconfig (missing MANGABAKA_* keys) is covered by the
+            setup matrix. Kept for parity with the other OAuth flashes
+            if a future callback redirects here instead. */}
+        {connectError === "mangabaka" && (
+          <p
+            role="alert"
+            className="text-xs leading-relaxed bg-red-950/60 border border-red-900 text-red-300 rounded-lg px-3 py-2 text-left"
+          >
+            MangaBaka sign-in was interrupted — try again. (Repeated attempts
+            are rate-limited for a minute.)
+          </p>
+        )}
         {/* MangaUpdates login failed (wrong credentials, rate limit,
             provider down) — POST /api/connect/mangaupdates flashed it. */}
         {connectError === "mangaupdates" && (
@@ -240,6 +267,18 @@ export default async function Home({
               className={`${btnBase} bg-purple-600 hover:bg-purple-500 text-white shadow-purple-900/30 focus-visible:ring-purple-400`}
             >
               <span>Continue with Shikimori</span>
+            </a>
+          )}
+
+          {/* MangaBaka — confidential OAuth client (PKCE S256) via the
+              mangabaka.org consent page → token exchange; needs
+              MANGABAKA_CLIENT_ID/SECRET/REDIRECT_URI. */}
+          {mangabakaOn && (
+            <a
+              href="/api/connect/mangabaka"
+              className={`${btnBase} bg-teal-600 hover:bg-teal-500 text-white shadow-teal-900/30 focus-visible:ring-teal-400`}
+            >
+              <span>Continue with MangaBaka</span>
             </a>
           )}
 

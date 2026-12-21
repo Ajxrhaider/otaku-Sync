@@ -97,6 +97,10 @@ const CREDENTIAL_KEYS = [
   // template default, so only the two secret halves can be "empty").
   "SHIKIMORI_CLIENT_ID",
   "SHIKIMORI_CLIENT_SECRET",
+  // MangaBaka confidential Web client (redirect ships with a template
+  // default — same rule as Simkl/Shikimori).
+  "MANGABAKA_CLIENT_ID",
+  "MANGABAKA_CLIENT_SECRET",
   "AUTH_SECRET",
 ] as const;
 

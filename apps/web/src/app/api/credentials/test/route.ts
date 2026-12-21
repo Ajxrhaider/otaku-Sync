@@ -1,18 +1,20 @@
 // apps/web/src/app/api/credentials/test/route.ts
 //
 // POST /api/credentials/test — "Test connection" for one linked tracker.
-// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangaupdates" }.
+// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangabaka" | "mangaupdates" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
 // to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
 // Simkl `users/settings`, Shikimori `/api/users/whoami` — rotates the
-// ~1-day token through lib/shikimori-refresh.ts first — and MangaUpdates
-// `/account/profile`, whose shared session dies when the member logs out
-// of the website), so a revoked or expired
-// token is surfaced in Settings instead of failing silently on the next
-// sync. Never echoes the token or raw provider payloads — only
-// { ok, username } or a generic error. Rate-limited 10/min/user; provider
-// calls carry an 8s timeout so a hanging provider can't pin a lambda.
+// ~1-day token through lib/shikimori-refresh.ts first — MangaBaka
+// `auth/oauth2/userinfo` (the API's own token validator; rotates through
+// lib/mangabaka-refresh.ts) and MangaUpdates `/account/profile`, whose
+// shared session dies when the member logs out of the website), so a
+// revoked or expired token is surfaced in Settings instead of failing
+// silently on the next sync. Never echoes the token or raw provider
+// payloads — only { ok, username } or a generic error. Rate-limited
+// 10/min/user; provider calls carry an 8s timeout so a hanging provider
+// can't pin a lambda.
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getAccessToken } from "@/lib/trackers";
@@ -25,6 +27,7 @@ const ALLOWED_PLATFORMS = new Set([
   "kitsu",
   "simkl",
   "shikimori",
+  "mangabaka",
   "mangaupdates",
 ]);
 
@@ -95,6 +98,33 @@ export async function POST(request: NextRequest) {
       } catch {
         return NextResponse.json(
           { ok: false, error: "MangaUpdates rejected the stored session." },
+          { status: 502 },
+        );
+      }
+    }
+
+    if (platform === "mangabaka") {
+      // Read-through refresh FIRST (access tokens last 7 days — a raw
+      // probe would 502 on older accounts), then userinfo: the exact
+      // endpoint MangaBaka uses to VALIDATE tokens (openid scope), so
+      // this probe is authoritative by construction. The refresh
+      // module never resends a retired refresh token (revoke rule).
+      const { getValidMangabakaToken } =
+        await import("@/lib/mangabaka-refresh");
+      const { fetchMangabakaSelf } = await import("@/lib/mangabaka");
+      const freshToken = await getValidMangabakaToken(session.user.id);
+      if (!freshToken) {
+        return NextResponse.json(
+          { ok: false, error: "MangaBaka connection not active." },
+          { status: 404 },
+        );
+      }
+      try {
+        const identity = await fetchMangabakaSelf(freshToken);
+        return NextResponse.json({ ok: true, username: identity.name });
+      } catch {
+        return NextResponse.json(
+          { ok: false, error: "MangaBaka rejected the stored token." },
           { status: 502 },
         );
       }

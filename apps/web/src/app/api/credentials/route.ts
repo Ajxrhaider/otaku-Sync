@@ -11,15 +11,16 @@ import { disconnectTracker, getConnectedTrackers } from "@/lib/trackers";
 import { rateLimit } from "@/lib/rate-limit";
 
 // Platforms this deployment knows how to unlink (the connect flows that
-// are fully wired — four OAuth redirects (AniList, MAL, Simkl, Shikimori)
-// + Kitsu's and MangaUpdates' credential exchanges).
-// Anything else is rejected before touching storage.
+// are fully wired — five OAuth redirects (AniList, MAL, Simkl,
+// Shikimori, MangaBaka) + Kitsu's and MangaUpdates' credential
+// exchanges). Anything else is rejected before touching storage.
 const ALLOWED_PLATFORMS = new Set([
   "anilist",
   "myanimelist",
   "kitsu",
   "simkl",
   "shikimori",
+  "mangabaka",
   "mangaupdates",
 ]);
 

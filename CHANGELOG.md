@@ -8,6 +8,57 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.23] — 2026-12-21
+
+### Added
+
+- **MangaBaka integration (sign-in + tracker connect)** — seventh
+  platform and the fifth OAuth flow: a confidential **Web** client with
+  mandatory **PKCE S256** against the official OIDC provider
+  (discovery: `mangabaka.org/.well-known/openid-configuration`).
+  Registration: `mangabaka.org/my/apps/new` → `MANGABAKA_CLIENT_ID` /
+  `MANGABAKA_CLIENT_SECRET` / `MANGABAKA_REDIRECT_URI`.
+  - `lib/mangabaka.ts` — consent (`/auth/oauth2/authorize`), token
+    exchange + refresh (`/auth/oauth2/token`), userinfo identity
+    (`sub` + `name` — also MangaBaka's own token validator, so the
+    Test probe is authoritative), 7-day access tokens (prefers the
+    published `expires_at`), scopes `openid profile library.read
+offline_access` (openid mandatory; library.write deferred until
+    sync push ships).
+  - `lib/mangabaka-refresh.ts` — rotation done exactly per the
+    guide's sharp edges: each refresh retires the old refresh token
+    and **reusing a retired one revokes every grant for that user**,
+    with **no grace window** for concurrent refreshes. The module
+    never retries a failed refresh with the same token, persists the
+    rotated pair with a conditional update (only if the stored token
+    is still the one used), and re-reads on conflict so a losing
+    worker serves the winner's fresh access token instead of failing.
+  - `api/connect/mangabaka[/callback]` — the Shikimori template:
+    15 starts/min/IP, state+verifier cookies (HttpOnly/lax/600s),
+    booleans-only handshake log, dual-purpose contract
+    (signed-out → provision + auto-link via
+    `mangabaka-<sub>@users.otaku-sync.local`; signed-in → link),
+    `/dashboard?connected=mangabaka`.
+  - Wired through: landing `mangabakaOn` gate + teal button +
+    flash banner, dashboard MangaBaka card, `ALLOWED_PLATFORMS` on
+    credentials DELETE + Test (userinfo probe), setup-status triple
+    row, `providers.mangabaka` health, Settings label/order,
+    env-scan + next.config `CREDENTIAL_KEYS`, doctor optional /
+    half-pair / empty lists, both `.env.example` blocks, README
+    setup row 8 (Vercel→10), docs key + ROUTES + registration
+    tables, feature-audit rows.
+
+### Documented
+
+- **AniDB — not integrated (blocked):** its HTTP API is plain-HTTP
+  only (account password sent per request, in the clear), requires a
+  registered client, and enforces 1-request-per-2-second flood rules
+  that ban by IP — unsafe for shared serverless egress. Revisit only
+  if AniDB ships HTTPS + token auth.
+- **Anime-Planet — not integrated (blocked):** no official public
+  API exists (promised since 2018, still absent as of 2026) and the
+  site's terms prohibit programmatic access/scraping.
+
 ## [0.0.22] — 2026-12-21
 
 ### Added

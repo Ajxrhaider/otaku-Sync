@@ -29,6 +29,7 @@ const PROVIDER_ORDER = [
   "myanimelist",
   "simkl",
   "shikimori",
+  "mangabaka",
   "mangaupdates",
   "kitsu",
 ];
@@ -40,6 +41,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   myanimelist: "MyAnimeList",
   simkl: "Simkl",
   shikimori: "Shikimori",
+  mangabaka: "MangaBaka",
   mangaupdates: "MangaUpdates",
   kitsu: "Kitsu",
 };
