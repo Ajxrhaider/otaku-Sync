@@ -1,7 +1,31 @@
+// apps/web/src/app/api/connect/myanimelist/callback/route.ts
+//
+// MyAnimeList OAuth callback — dual purpose (mirrors the AniList flow):
+//   • SIGNED IN  → link flow: exchange code+PKCE verifier for tokens,
+//     resolve the @me profile, persist the credential, return to the
+//     dashboard with ?connected=myanimelist (success banner).
+//   • SIGNED OUT → sign-in flow: same exchange, then provision the local
+//     user/session via lib/oauth-signin.ts AND store the MAL token as
+//     that user's tracker credential, so a fresh sign-up lands on the
+//     dashboard with MyAnimeList already connected.
+//
+// CSRF/PKCE: mal_oauth_state must echo back AND mal_oauth_verifier must
+// exist (it is the PKCE code_verifier matching the code_challenge sent by
+// /api/connect/myanimelist). Cookies are cleared only after the check
+// passes. state/verifier/code values are never logged — booleans only.
+//
+// Writes go through the unified upsert (lib/trackers.ts) so the row lands
+// in whichever backend the deployment has — this callback used to write
+// Prisma-only, which broke raw-table-only deployments.
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
-import { prisma } from "@otaku-sync/db"; // Adjust if your import path is different
+import { upsertTrackerCredential } from "@/lib/trackers";
+import {
+  provisionOAuthSession,
+  sessionCookieName,
+  sessionCookieOptions,
+} from "@/lib/oauth-signin";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -12,10 +36,14 @@ export async function GET(request: NextRequest) {
   const savedState = cookieStore.get("mal_oauth_state")?.value;
   const codeVerifier = cookieStore.get("mal_oauth_verifier")?.value;
 
+  const session = await auth();
+  const signedIn = Boolean(session?.user?.id);
+
   // Validate integrity of the handoff BEFORE deleting cookies.
   // (Deliberately logs only booleans — never state/verifier values.)
   console.info("[connect/myanimelist] handshake check:", {
     hasCode: Boolean(code),
+    hasSession: signedIn,
     stateMatches: Boolean(state && savedState && state === savedState),
     hasVerifier: Boolean(codeVerifier),
   });
@@ -23,37 +51,22 @@ export async function GET(request: NextRequest) {
   if (!code || !state || !savedState || !codeVerifier || state !== savedState) {
     return NextResponse.json(
       {
-        error:
-          "OAuth flow interrupted: token verification or state validation failed.",
+        error: "OAuth flow interrupted: state or PKCE validation failed.",
       },
       { status: 400 },
     );
   }
 
-  // If we pass the check, NOW it is safe to delete them
+  // If we pass the check, NOW it is safe to delete them.
   cookieStore.delete("mal_oauth_state");
   cookieStore.delete("mal_oauth_verifier");
-
-  // Ensure active local developer/user identity context exists
-  const session = await auth();
-
-  // ... (The rest of your token exchange code remains exactly the same below this)
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      {
-        error:
-          "Active user identity required to connect synchronization profiles.",
-      },
-      { status: 401 },
-    );
-  }
 
   const clientId = process.env.MAL_CLIENT_ID;
   const clientSecret = process.env.MAL_CLIENT_SECRET;
   const redirectUri = process.env.MAL_REDIRECT_URI;
 
   try {
-    // Exchange Authorization Code for the API Tokens
+    // ── 1) Exchange the authorization code (+ PKCE verifier) ───────────
     const tokenResponse = await fetch(
       "https://myanimelist.net/v1/oauth2/token",
       {
@@ -74,16 +87,20 @@ export async function GET(request: NextRequest) {
 
     if (!tokenResponse.ok) {
       const errorPayload = await tokenResponse.text();
-      console.error("MAL OAuth Core Node Error:", errorPayload);
+      // Provider payload is safe server-side, never returned to the client.
+      console.error(
+        "[connect/myanimelist] token exchange failed:",
+        errorPayload,
+      );
       return NextResponse.json(
-        { error: "Failed token negotiation with MAL target router." },
+        { error: "Could not complete MyAnimeList sign-in." },
         { status: 502 },
       );
     }
 
     const tokens = await tokenResponse.json();
 
-    // Query profile information to attach a readable human username handle
+    // ── 2) Resolve the MAL profile (stable id + display name) ──────────
     const identityResponse = await fetch(
       "https://api.myanimelist.net/v2/users/@me",
       {
@@ -94,50 +111,82 @@ export async function GET(request: NextRequest) {
     );
 
     if (!identityResponse.ok) {
+      console.error(
+        "[connect/myanimelist] @me lookup failed:",
+        identityResponse.status,
+      );
       return NextResponse.json(
-        {
-          error:
-            "Failed to map user profile context from remote tracker resource.",
-        },
+        { error: "Could not read your MyAnimeList profile." },
         { status: 502 },
       );
     }
 
     const malUserData = await identityResponse.json();
+    const malAccountId = malUserData.id != null ? String(malUserData.id) : null;
+    const malUsername: string = malUserData.name || "Unknown User";
+    const expiresAt = tokens.expires_in
+      ? new Date(Date.now() + tokens.expires_in * 1000)
+      : null;
 
-    // Upsert into your system database tracking mapping between local user and their MAL credentials
+    // ── 3a) SIGNED OUT → sign-in: provision user + session ─────────────
+    if (!signedIn) {
+      if (!malAccountId) {
+        throw new Error("MAL account id missing from @me response");
+      }
+      const { sessionToken, userId } = await provisionOAuthSession({
+        provider: "myanimelist",
+        providerAccountId: malAccountId,
+        name: malUsername,
+        // MAL does not expose an email — synthetic, provider-scoped
+        // address (never collides with a real mailbox or a Google user).
+        email: `mal-${malAccountId}@users.otaku-sync.local`,
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        ...(expiresAt
+          ? { expiresAt: Math.floor(expiresAt.getTime() / 1000) }
+          : {}),
+      });
 
-    await prisma.trackerCredential.upsert({
-      where: {
-        userId_platform: {
-          userId: session.user.id,
-          platform: "myanimelist",
-        },
-      },
-      update: {
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token,
-        trackerUsername: malUserData.name,
-        expires_at: new Date(Date.now() + tokens.expires_in * 1000), // Fixed to snake_case
-      },
-      create: {
-        userId: session.user.id,
+      // Auto-connect: the sign-up account owns this MAL token.
+      await upsertTrackerCredential({
+        userId,
         platform: "myanimelist",
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token,
-        trackerUsername: malUserData.name,
-        expires_at: new Date(Date.now() + tokens.expires_in * 1000), // Fixed to snake_case
-      },
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        username: malUsername,
+        expiresAt,
+      });
+
+      const redirect = NextResponse.redirect(
+        new URL("/dashboard?connected=myanimelist", request.url),
+      );
+      redirect.cookies.set(
+        sessionCookieName(request.url),
+        sessionToken,
+        sessionCookieOptions(request.url),
+      );
+      return redirect;
+    }
+
+    // ── 3b) SIGNED IN → link flow (original behaviour) ─────────────────
+    await upsertTrackerCredential({
+      userId: session!.user!.id,
+      platform: "myanimelist",
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      username: malUsername,
+      expiresAt,
     });
 
-    // Everything is successfully wired, send back to central hub dashboard
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    // Back to the central hub; the query param triggers the banner.
+    return NextResponse.redirect(
+      new URL("/dashboard?connected=myanimelist", request.url),
+    );
   } catch (error) {
-    console.error("Fatal error inside connection loop:", error);
+    // Real cause server-side; generic message to the client (error rule).
+    console.error("[connect/myanimelist] connection error:", error);
     return NextResponse.json(
-      {
-        error: "Internal runtime process exception during credentials binding.",
-      },
+      { error: "Could not complete MyAnimeList connection" },
       { status: 500 },
     );
   }

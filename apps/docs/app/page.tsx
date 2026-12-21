@@ -374,13 +374,13 @@ export default function Home() {
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
                 Copy the <strong>Connection URI</strong> →{" "}
-                <code>DATABASE_URL</code>; then run{" "}
-                <code>pnpm --filter @otaku-sync/db push</code> once
+                <code>DATABASE_URL</code>; then run <code>pnpm db:push</code>{" "}
+                once
               </td>
             </tr>
             <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
               <td style={{ padding: ".5rem 0" }}>
-                <strong>AniList</strong> (tracker)
+                <strong>AniList</strong> (sign-in + tracker)
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
                 anilist.co/settings/developer → “Create New Application” (old
@@ -396,7 +396,7 @@ export default function Home() {
             </tr>
             <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
               <td style={{ padding: ".5rem 0" }}>
-                <strong>MyAnimeList</strong> (tracker)
+                <strong>MyAnimeList</strong> (sign-in + tracker)
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
                 myanimelist.net/apiconfig
@@ -431,7 +431,10 @@ export default function Home() {
           Generate <code>AUTH_SECRET</code> once with{" "}
           <code>openssl rand -base64 32</code>. After pasting:{" "}
           <code>pnpm preflight</code> validates, and Settings → Setup status
-          (signed in) shows which keys are live.
+          (signed in) shows which keys are live. AniList and MyAnimeList keys
+          double as sign-in methods — the landing page shows &quot;Continue with
+          AniList / MyAnimeList&quot; whenever they are set, so Google keys are
+          optional.
         </p>
       </section>
 

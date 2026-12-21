@@ -1,33 +1,75 @@
 // apps/web/src/app/api/connect/anilist/callback/route.ts
 //
-// AniList OAuth callback: exchanges the temporary `code` for an access
-// token, resolves the viewer's username, persists the credential, and
-// returns to the dashboard with ?connected=anilist (which renders the
-// success banner). Credentials go through the unified upsert so they land
-// in whichever storage backend the deployment has (raw table, Prisma, or
-// both — see lib/trackers.ts).
+// AniList OAuth callback — dual purpose:
+//   • SIGNED IN  → link flow (original behaviour): exchange the `code`
+//     for an access token, resolve the viewer's username, persist the
+//     credential, return to the dashboard with ?connected=anilist.
+//   • SIGNED OUT → sign-in flow: same exchange, then provision the local
+//     user/session via lib/oauth-signin.ts AND store the AniList token as
+//     that user's tracker credential, so a fresh sign-up lands on the
+//     dashboard with AniList already connected.
+//
+// Credentials go through the unified upsert so they land in whichever
+// storage backend the deployment has (raw table, Prisma, or both — see
+// lib/trackers.ts). CSRF: the `state` minted by /api/connect/anilist must
+// match the anilist_oauth_state cookie; mismatch = 400 before any token
+// exchange (state/code values are never logged).
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { upsertTrackerCredential } from "@/lib/trackers";
+import {
+  provisionOAuthSession,
+  sessionCookieName,
+  sessionCookieOptions,
+} from "@/lib/oauth-signin";
+
+// AniList Viewer lookup — id/name/email drive both flows (sign-in needs
+// the stable provider account id; email powers account linking).
+const VIEWER_QUERY = `
+  query {
+    Viewer {
+      id
+      name
+      email
+    }
+  }
+`;
 
 export async function GET(request: NextRequest) {
   const session = await auth();
-
-  // Guard: the OAuth flow must have started from a signed-in browser.
-  if (!session?.user?.id) {
-    return NextResponse.json(
-      { error: "Unauthorized. Please log in first." },
-      { status: 401 },
-    );
-  }
+  const signedIn = Boolean(session?.user?.id);
 
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
+  const state = searchParams.get("state");
 
-  if (!code) {
+  // ── State (CSRF) validation — required for BOTH flows ────────────────
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get("anilist_oauth_state")?.value;
+  // Booleans only in the log — never state/code values.
+  console.info("[connect/anilist] handshake check:", {
+    hasCode: Boolean(code),
+    hasSession: signedIn,
+    stateMatches: Boolean(state && savedState && state === savedState),
+  });
+  if (code && cookieStore.get("anilist_oauth_state")) {
+    cookieStore.delete("anilist_oauth_state");
+  }
+  if (!code || !state || !savedState || state !== savedState) {
     return NextResponse.json(
-      { error: "No authorization code returned from AniList" },
+      { error: "OAuth flow interrupted: state validation failed." },
       { status: 400 },
+    );
+  }
+
+  // Signed-out visitors without a session used to get a bare 401 here —
+  // that path is now the sign-in flow. The guard only applies when the
+  // exchange fails below (no code = nothing to exchange either way).
+  if (!signedIn && !code) {
+    return NextResponse.json(
+      { error: "Unauthorized. Please log in first." },
+      { status: 401 },
     );
   }
 
@@ -63,17 +105,9 @@ export async function GET(request: NextRequest) {
       throw new Error("token exchange failed");
     }
 
-    const accessToken = tokenData.access_token;
+    const accessToken = tokenData.access_token as string;
 
-    // 2) Resolve who this token belongs to (display name).
-    const viewerQuery = `
-      query {
-        Viewer {
-          name
-        }
-      }
-    `;
-
+    // 2) Resolve who this token belongs to (id + display name + email).
     const userResponse = await fetch("https://graphql.anilist.co", {
       method: "POST",
       headers: {
@@ -81,15 +115,62 @@ export async function GET(request: NextRequest) {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ query: viewerQuery }),
+      body: JSON.stringify({ query: VIEWER_QUERY }),
     });
 
     const userData = await userResponse.json();
-    const anilistUsername = userData.data?.Viewer?.name || "Unknown User";
+    const viewer = userData.data?.Viewer;
+    const anilistId = viewer?.id != null ? String(viewer.id) : null;
+    const anilistUsername: string = viewer?.name || "Unknown User";
+    const viewerEmail: string | null =
+      typeof viewer?.email === "string" && viewer.email
+        ? viewer.email
+        : // Synthetic address when AniList withholds the mailbox — scoped
+          // to this provider so it can never collide with a real inbox or
+          // with a Google-created user's email.
+          anilistId
+          ? `anilist-${anilistId}@users.otaku-sync.local`
+          : null;
 
-    // 3) Persist the credential (unified upsert — raw + Prisma best-effort).
+    // 3a) SIGNED OUT → sign-in: provision user + session, auto-connect.
+    if (!signedIn) {
+      if (!anilistId) {
+        throw new Error("AniList Viewer id missing from profile response");
+      }
+      const { sessionToken, userId } = await provisionOAuthSession({
+        provider: "anilist",
+        providerAccountId: anilistId,
+        name: anilistUsername,
+        email: viewerEmail,
+        accessToken,
+        ...(tokenData.expires_in
+          ? { expiresAt: Math.floor(Date.now() / 1000) + tokenData.expires_in }
+          : {}),
+      });
+
+      // The new account gets the AniList token as its tracker credential
+      // — dashboard shows "Connected as <name>" immediately after signup.
+      await upsertTrackerCredential({
+        userId,
+        platform: "anilist",
+        accessToken,
+        username: anilistUsername,
+      });
+
+      const redirect = NextResponse.redirect(
+        `${appUrl}/dashboard?connected=anilist`,
+      );
+      redirect.cookies.set(
+        sessionCookieName(request.url),
+        sessionToken,
+        sessionCookieOptions(request.url),
+      );
+      return redirect;
+    }
+
+    // 3b) SIGNED IN → link flow (original behaviour).
     await upsertTrackerCredential({
-      userId: session.user.id,
+      userId: session!.user!.id,
       platform: "anilist",
       accessToken,
       username: anilistUsername,
