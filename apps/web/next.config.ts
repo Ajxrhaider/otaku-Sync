@@ -18,15 +18,30 @@ import type { NextConfig } from "next";
 // .env.local, .env.development, .env.production, .*.local variants —
 // templates ending in "example" excluded). Root files are applied in
 // tiers so .local variants win: base → non-local variants → local
-// variants. Deterministic regardless of when Next loads the app-dir
-// files:
-//   • a key defined NON-EMPTY in any apps/web/.env* file is skipped here
-//     (the app dir is the documented source of truth);
-//   • an existing process.env value is never overwritten;
-//   • empty values count as "unset" so a real value can fill them.
+// variants. Values are quote-robust: a UTF-8 BOM never breaks the first
+// key, Unicode curly quotes (pasted from docs/chat) are straightened,
+// and KEY="value" keeps the content between the quotes (KEY="" counts
+// as EMPTY so a template is never mistaken for a configured key).
 // Only key NAMES are ever logged — never values.
 const APP_DIR = import.meta.dirname;
 const REPO_ROOT = path.join(APP_DIR, "../..");
+
+/**
+ * Normalize one env value: strip a leading UTF-8 BOM (handled at file
+ * level too), straighten curly quotes, and — when the trimmed value
+ * STARTS with a quote — keep only the content up to its matching close
+ * quote (trailing comments after the closing quote drop away).
+ */
+function stripValue(raw: string): string {
+  let v = raw.trim();
+  v = v.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  const q = v[0];
+  if (q === '"' || q === "'") {
+    const end = v.indexOf(q, 1);
+    v = end === -1 ? v.slice(1) : v.slice(1, end);
+  }
+  return v.trim();
+}
 
 /** Parse one env file into a KEY → value map (comments/blank lines skipped). */
 function parseEnvFile(filePath: string): Map<string, string> {
@@ -39,16 +54,7 @@ function parseEnvFile(filePath: string): Map<string, string> {
         /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/,
       );
       if (!m) continue; // comment or malformed line
-      let value = m[2];
-      // Strip one layer of matching quotes ("…" or '…') — dotenv semantics.
-      if (
-        value.length >= 2 &&
-        ((value.startsWith('"') && value.endsWith('"')) ||
-          (value.startsWith("'") && value.endsWith("'")))
-      ) {
-        value = value.slice(1, -1);
-      }
-      out.set(m[1], value);
+      out.set(m[1], stripValue(m[2]));
     }
   } catch {
     // Unreadable file — treated as absent (caller checks existsSync first).
@@ -74,12 +80,26 @@ function envFilesIn(dir: string): string[] {
   return entries.sort((a, b) => tier(a) - tier(b) || a.localeCompare(b));
 }
 
+// Sign-in credential keys — used ONLY for the "files exist but nothing
+// is filled in" startup warning (names never values are printed).
+const CREDENTIAL_KEYS = [
+  "ANILIST_CLIENT_ID",
+  "ANILIST_CLIENT_SECRET",
+  "MAL_CLIENT_ID",
+  "MAL_CLIENT_SECRET",
+  "AUTH_GOOGLE_ID",
+  "AUTH_GOOGLE_SECRET",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+];
+
 function loadRootEnv(): void {
   // 1) Keys already provided NON-EMPTY by the app dir's own env files win.
+  const appFiles = envFilesIn(APP_DIR);
   const appProvided = new Set<string>();
-  for (const entry of envFilesIn(APP_DIR)) {
+  for (const entry of appFiles) {
     for (const [key, value] of parseEnvFile(path.join(APP_DIR, entry))) {
-      if (value.trim() !== "") appProvided.add(key);
+      if (value !== "") appProvided.add(key);
     }
   }
 
@@ -95,7 +115,7 @@ function loadRootEnv(): void {
   // 3) Fill only gaps: skip app-provided keys and live process.env values.
   const applied: string[] = [];
   for (const [key, value] of merged) {
-    if (value.trim() === "" || appProvided.has(key)) continue;
+    if (value === "" || appProvided.has(key)) continue;
     if (process.env[key] === undefined) {
       process.env[key] = value;
       applied.push(key);
@@ -112,6 +132,23 @@ function loadRootEnv(): void {
           : applied.length === 0 && rootFiles.length > 0
             ? " — 0 new keys (all empty or already provided by apps/web)"
             : ""),
+    );
+  }
+
+  // 4) "Templates exist but nothing is filled in" warning — the exact
+  // state behind 'No sign-in method is configured yet' with env files
+  // present (seen live: both .env.local files held only blank keys).
+  // Fires once at startup; the landing-page Env scan panel carries the
+  // same diagnosis per request.
+  const envFilesExist = appFiles.length > 0 || rootFiles.length > 0;
+  const anyCredential = CREDENTIAL_KEYS.some(
+    (key) => (process.env[key] ?? "").trim() !== "",
+  );
+  if (envFilesExist && !anyCredential) {
+    console.warn(
+      `[env] warning: env files exist ([${[...appFiles.map((f) => `apps/web/${f}`), ...rootFiles].join(", ")}]) ` +
+        "but no sign-in key has a value — they look like unfilled templates. " +
+        "Paste real values after each = (double quotes are fine) and restart.",
     );
   }
 }

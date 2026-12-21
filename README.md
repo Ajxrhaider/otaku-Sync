@@ -179,8 +179,17 @@ the answers live):
 4. **Variable names matter** — `ANILIST_SECRET` is not read; use
    `ANILIST_CLIENT_SECRET`. Near-miss names are called out with the
    rename (`NEXTAUTH_SECRET` → `AUTH_SECRET`, …).
-5. Run `pnpm preflight` — it validates the merged view and reports
-   empty keys, half pairs, and wrong names with the file to fix.
+5. **Quotes are fine** — `ANILIST_CLIENT_ID="…"` works (straight quotes
+   and pasted curly “…” quotes both), but `KEY=""` counts as **empty**:
+   the panel flags quoted-blank keys as "present but empty" with the
+   file they sit in.
+6. **Keys in some other file?** — if your values live in `mykeys.txt`,
+   `notes.json`, or a backup instead of an env file, the scan reports
+   it: "Values for `ANILIST_CLIENT_ID` found in `mykeys.txt`" — copy
+   them into `apps/web/.env.local` and restart.
+7. Run `pnpm preflight` — it validates the merged view and reports
+   empty keys, half pairs, wrong names, and stray key files with the
+   file to fix.
 
 **`The datasource.url property is required in your Prisma config
 file`** — `DATABASE_URL` is unset (or empty) when `prisma db push` runs.

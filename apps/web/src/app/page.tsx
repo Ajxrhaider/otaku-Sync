@@ -229,10 +229,21 @@ export default async function Home({
                           : "both halves set — provider not active."}
                     </p>
                   ))}
+                  {diag.emptyKeys.length > 0 && (
+                    <p>
+                      The env files are still templates — paste real values
+                      after each <code className="font-mono">=</code> (double
+                      quotes are fine) and restart the dev server:
+                    </p>
+                  )}
                   {diag.emptyKeys.map((key) => (
                     <p key={key}>
                       <code className="font-mono">{key}</code> is present but
-                      empty.
+                      empty
+                      {diag.emptyKeyFiles[key]?.length
+                        ? ` (in ${diag.emptyKeyFiles[key].join(", ")})`
+                        : ""}
+                      .
                     </p>
                   ))}
                   {diag.nearMiss.map((n) => (
@@ -240,6 +251,24 @@ export default async function Home({
                       Found <code className="font-mono">{n.found}</code> —
                       rename it to{" "}
                       <code className="font-mono">{n.suggest}</code>.
+                    </p>
+                  ))}
+                  {/* Keys found OUTSIDE every .env* file — the "my keys
+                      are in the root of the repo" case where they live
+                      in a .txt/.json/backup the app never reads. */}
+                  {diag.sweep.map((hit) => (
+                    <p key={hit.file} className="text-amber-400/90">
+                      Values for{" "}
+                      {hit.keys.map((k, i) => (
+                        <span key={k}>
+                          {i > 0 && ", "}
+                          <code className="font-mono">{k}</code>
+                        </span>
+                      ))}{" "}
+                      found in <code className="font-mono">{hit.file}</code> —
+                      the app only reads .env* files. Copy the values into{" "}
+                      <code className="font-mono">apps/web/.env.local</code> and
+                      restart.
                     </p>
                   ))}
                 </div>

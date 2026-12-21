@@ -95,3 +95,7 @@ behind it. Update this file in the same PR that changes an area's status.
 | Whitespace-only secrets rejected                        | ✅ fixed           | trimmed checks for AniList/MAL buttons and /api/health providers                                                  |
 | Preflight: half-config + near-miss + empty-key warnings | ✅ fixed           | doctor.mjs dynamic discovery, emptyInFiles map, alias rename hints                                                |
 | Header comments on every code file                      | ✅ fixed           | last 7 uncommented files (postcss config, ui button/card/code, sync-core tests)                                   |
+| Quoted values (straight + curly) parsed consistently    | ✅ fixed           | stripValue() in next.config.ts, env-scan, doctor: KEY="v" set, KEY="" empty, “v” → v                              |
+| Credential sweep outside .env* files                    | ✅ fixed           | env-scan + preflight find provider keys in txt/json/backup; file+key names only                                   |
+| Empty-key messages name the file                        | ✅ fixed           | emptyKeyFiles map → landing + status panels show "(in apps/web/.env.local)"                                       |
+| Startup warning: files exist, no key values             | ✅ fixed           | next.config.ts logs a names-only warning for the unfilled-template state                                          |
