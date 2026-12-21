@@ -40,13 +40,42 @@ pnpm smoke          # HTTP smoke test (start `pnpm dev` first)
 pnpm format         # prettier --write
 ```
 
+## Get your API keys
+
+Register on these sites, then paste the values into
+`apps/web/.env.local` (local) **and** Vercel → Project → Settings →
+Environment Variables (production). Nothing else stores secrets.
+
+| #   | Service                   | Where to register                                                                           | What to create                                                                                              | Values you get → env keys                                                                              |
+| --- | ------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | **Google** (sign-in)      | <https://console.cloud.google.com> → APIs & Services → Credentials                          | OAuth client ID → **Web application**; Authorized redirect URI: `https://<origin>/api/auth/callback/google` | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`                                                                 |
+| 2   | **Postgres** (your data)  | <https://supabase.com> → New project → Settings → Database (or <https://console.neon.tech>) | A database; copy the **Connection URI**                                                                     | `DATABASE_URL`                                                                                         |
+| 3   | **AniList** (tracker)     | <https://anilist.co/api/v2/apps>                                                            | An application; redirect URL: `https://<origin>/api/connect/anilist/callback`                               | `ANILIST_CLIENT_ID`, `ANILIST_CLIENT_SECRET`                                                           |
+| 4   | **MyAnimeList** (tracker) | <https://myanimelist.net/apiconfig>                                                         | A new OAuth client; redirect URL: `https://<origin>/api/connect/myanimelist/callback`                       | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI` (same URL)                                    |
+| 5   | **Vercel** (hosting)      | <https://vercel.com> → New Project → import this repo                                       | Two projects: root `apps/web`, root `apps/docs`                                                             | Paste ALL keys above + `AUTH_SECRET` + `NEXT_PUBLIC_APP_URL`/`AUTH_URL` = `https://osw.hizakilabs.com` |
+
+Where `<origin>` is `http://localhost:3000` locally and
+`https://osw.hizakilabs.com` in production. Generate the session secret
+once with `openssl rand -base64 32` → `AUTH_SECRET`.
+
+```sh
+cp apps/web/.env.example apps/web/.env.local   # then paste the values
+pnpm preflight                                 # validates everything
+pnpm --filter @otaku-sync/db push              # once: creates auth tables
+pnpm dev                                       # http://localhost:3000
+```
+
+Settings → **Setup status** shows which keys are live; the landing page
+warns when Google sign-in is unconfigured.
+
 ## Environment
 
 Copy `apps/web/.env.example` → `apps/web/.env.local`. Required:
-`AUTH_SECRET`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`. OAuth keys (Google,
-AniList, MAL) are optional — the matching connect flows report 503 until
-they're set. See the docs app (`pnpm dev` → `localhost:3001`) for the full
-reference.
+`AUTH_SECRET`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (+ `AUTH_URL` on
+Vercel). OAuth keys (Google, AniList, MAL) are optional — the matching
+connect flows report 503 until they're set, and Settings → Setup status
+lists what's missing. See the docs app (`pnpm dev` → `localhost:3001`)
+for the full reference.
 
 ## Architecture notes
 

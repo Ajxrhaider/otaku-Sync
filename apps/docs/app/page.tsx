@@ -46,6 +46,10 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
     purpose: "NextAuth session signing key (openssl rand -base64 32)",
   },
   {
+    key: "AUTH_URL",
+    purpose: "NextAuth canonical origin — required on Vercel, optional locally",
+  },
+  {
     key: "DATABASE_URL",
     purpose: "Postgres connection string (Neon or local)",
   },
@@ -83,6 +87,10 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
   {
     route: "GET /api/credentials",
     purpose: "Linked trackers for the signed-in user",
+  },
+  {
+    route: "POST /api/credentials/test",
+    purpose: "Verify a stored tracker token (AniList Viewer / MAL users/me)",
   },
   {
     route: "POST /api/sync",
@@ -292,6 +300,124 @@ export default function Home() {
             ))}
           </tbody>
         </table>
+      </section>
+
+      {/* ── Get your API keys ──────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2
+          style={{
+            fontSize: "1.35rem",
+            fontWeight: 700,
+            marginBottom: ".6rem",
+          }}
+        >
+          Get your API keys
+        </h2>
+        <p style={{ color: "#6b7280", marginBottom: ".75rem" }}>
+          Register on these five sites, paste the values into{" "}
+          <code>apps/web/.env.local</code> (local) and Vercel → Project →
+          Settings → Environment Variables (production). Secrets live only in
+          those two places — never in Git.
+        </p>
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            fontSize: ".9rem",
+          }}
+        >
+          <thead>
+            <tr
+              style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}
+            >
+              <th style={{ padding: ".4rem 0", width: "18%" }}>Service</th>
+              <th style={{ padding: ".4rem 0", width: "30%" }}>
+                Where to register
+              </th>
+              <th style={{ padding: ".4rem 0" }}>What to do → keys</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>Google</strong> (sign-in)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                console.cloud.google.com → APIs &amp; Services → Credentials
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Create <strong>OAuth client ID (Web application)</strong>;
+                redirect URI <code>{"{origin}/api/auth/callback/google"}</code>{" "}
+                → <code>AUTH_GOOGLE_ID</code> + <code>AUTH_GOOGLE_SECRET</code>
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>Postgres</strong> (your data)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                supabase.com → New project → Settings → Database (or
+                console.neon.tech)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Copy the <strong>Connection URI</strong> →{" "}
+                <code>DATABASE_URL</code>; then run{" "}
+                <code>pnpm --filter @otaku-sync/db push</code> once
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>AniList</strong> (tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                anilist.co/api/v2/apps
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Create an application; redirect{" "}
+                <code>{"{origin}/api/connect/anilist/callback"}</code> →{" "}
+                <code>ANILIST_CLIENT_ID</code> +{" "}
+                <code>ANILIST_CLIENT_SECRET</code>
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>MyAnimeList</strong> (tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                myanimelist.net/apiconfig
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                New OAuth client; redirect{" "}
+                <code>{"{origin}/api/connect/myanimelist/callback"}</code> →{" "}
+                <code>MAL_CLIENT_ID</code> + <code>MAL_CLIENT_SECRET</code> +{" "}
+                <code>MAL_REDIRECT_URI</code> (same URL)
+              </td>
+            </tr>
+            <tr>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>Vercel</strong> (hosting)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                vercel.com → New Project → import this repo
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Two projects (root <code>apps/web</code>, root{" "}
+                <code>apps/docs</code>); paste every key above plus{" "}
+                <code>AUTH_SECRET</code>, <code>AUTH_URL</code> and{" "}
+                <code>NEXT_PUBLIC_APP_URL</code> ={" "}
+                <code>https://osw.hizakilabs.com</code>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p style={{ color: "#6b7280", marginTop: ".75rem", fontSize: ".9rem" }}>
+          <code>{"{origin}"}</code> = <code>http://localhost:3000</code>{" "}
+          locally, <code>https://osw.hizakilabs.com</code> in production.
+          Generate <code>AUTH_SECRET</code> once with{" "}
+          <code>openssl rand -base64 32</code>. After pasting:{" "}
+          <code>pnpm preflight</code> validates, and Settings → Setup status
+          (signed in) shows which keys are live.
+        </p>
       </section>
 
       {/* ── API surface ────────────────────────────────────────── */}

@@ -107,6 +107,7 @@ if (!skipEnv) {
     const optional = [
       ["AUTH_GOOGLE_ID", "Google sign-in"],
       ["AUTH_GOOGLE_SECRET", "Google sign-in"],
+      ["AUTH_URL", "NextAuth canonical origin — REQUIRED on Vercel (e.g. https://osw.hizakilabs.com); local dev works without it"],
       ["ANILIST_CLIENT_ID", "AniList connect flow"],
       ["ANILIST_CLIENT_SECRET", "AniList connect flow"],
       ["MAL_CLIENT_ID", "MyAnimeList connect flow"],

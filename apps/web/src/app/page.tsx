@@ -94,6 +94,17 @@ export default async function Home({
           </button>
         </form>
 
+        {/* First-run guidance: sign-in silently fails without Google keys.
+            Server-side env read — booleans only, nothing secret escapes. */}
+        {!process.env.AUTH_GOOGLE_ID && (
+          <p className="mt-4 text-xs leading-relaxed bg-amber-950/50 border border-amber-900 text-amber-300 rounded-lg px-3 py-2">
+            Google sign-in isn&apos;t configured on this deployment yet — follow
+            the &quot;Get your API keys&quot; guide in the docs, then set{" "}
+            <code className="font-mono">AUTH_GOOGLE_ID</code>/
+            <code className="font-mono">AUTH_GOOGLE_SECRET</code>.
+          </p>
+        )}
+
         <p className="text-xs text-gray-600 mt-4">
           Free and open source · Works on desktop and mobile viewports
         </p>

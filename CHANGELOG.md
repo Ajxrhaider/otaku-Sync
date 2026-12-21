@@ -8,6 +8,38 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.11] — 2026-12-21
+
+### Added
+
+- **"Get your API keys" registration guide** (README + docs app): every
+  service to register on (Google Cloud Console, Supabase/Neon, AniList,
+  MyAnimeList, Vercel), the exact redirect URIs to paste, the env keys
+  each yields, and where to put them (`.env.local` + Vercel env vars).
+- **Settings → Setup status**: live per-provider configuration checklist
+  (booleans only — never secret values) linking the guide.
+- **Test connection** button per linked tracker (Settings) → new
+  `POST /api/credentials/test`: auth-guarded, 10/min/user, 8s provider
+  timeouts, verifies the stored token via AniList `Viewer` / MAL
+  `users/me` and reports the authenticated username inline.
+- Landing page shows an amber first-run notice when Google sign-in keys
+  are missing (points at the guide instead of a silently failing button).
+- `AUTH_URL` guidance: optional preflight warning + `.env.example` entry
+  (required on Vercel; local dev auto-detects).
+
+### Fixed
+
+- Dashboard "Sync events" stat now shows the **true total** via a new
+  soft-fail count query — previously it reported the activity feed's
+  10-row cap for accounts with more history.
+
+### Changed
+
+- `APP_VERSION` → A0.0.11; smoke suite → **13 checks** (adds the
+  connection-test signed-out guard).
+
+PR: #7
+
 ## [0.0.10] — 2026-12-21
 
 ### Added
