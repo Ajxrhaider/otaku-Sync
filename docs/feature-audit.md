@@ -27,6 +27,9 @@ behind it. Update this file in the same PR that changes an area's status.
 | Rate-limiter unit tests (web)                       | ✅ tested          | `pnpm --filter web test` — node:test via tsx                       |
 | Dashboard loading skeleton                          | ✅ live            | route-level `loading.tsx`, pulse placeholders                      |
 | Landing footer                                      | ✅ live            | status/GitHub/tracker links, responsive                            |
+| Auth session id contract                           | ✅ hardened        | auth.ts user.id/token.sub + next-auth.d.ts augmentation            |
+| Redirect-loop protection                           | ✅ live            | one-way rules + ?from=dashboard guard; fixed prod TOO_MANY_REDIRECTS |
+| Docs troubleshooting + Vercel deploy sections      | ✅ live            | pnpm shim fix, loop explanation, env + OAuth checklist              |
 | Docs site                                           | ✅ real content    | quickstart, commands, env, API table, house rules                  |
 | Preflight (`pnpm preflight`)                        | ✅ live            | env + generated client + node + pnpm shim + README commands        |
 | Smoke tests                                         | ✅ HTTP-level      | 11 checks: pages, guards, settings, health shape                   |

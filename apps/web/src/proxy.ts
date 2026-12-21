@@ -30,12 +30,6 @@ import { NextResponse, type NextRequest } from "next/server";
 // Pages that require a signed-in session (presence-checked here).
 const PROTECTED_PAGES = ["/dashboard", "/settings"];
 
-// NextAuth v5 session cookie names (plain http / Secure https variants).
-const SESSION_COOKIES = [
-  "authjs.session-token",
-  "__Secure-authjs.session-token",
-];
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isApi = pathname.startsWith("/api");
@@ -48,9 +42,15 @@ export function proxy(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
   if (needsAuth) {
-    const hasSession = SESSION_COOKIES.some((name) =>
-      request.cookies.has(name),
-    );
+    // Presence check ONLY (auth() still validates cryptographically in the
+    // page). Matched loosely on "session" so every NextAuth cookie variant
+    // counts — authjs.session-token, __Secure-authjs.session-token, the
+    // legacy next-auth.session-token, or a custom cookie name. A false
+    // negative here would bounce signed-in users to / while the landing
+    // page bounces them back — the production redirect loop.
+    const hasSession = request.cookies
+      .getAll()
+      .some((cookie) => cookie.name.toLowerCase().includes("session"));
     if (!hasSession) {
       response = NextResponse.redirect(new URL("/", request.url), 307);
     } else {

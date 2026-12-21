@@ -24,11 +24,22 @@ const FEATURES = [
   },
 ] as const;
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  // Next 15+ exposes searchParams as a Promise in server components.
+  searchParams: Promise<{ from?: string }>;
+}) {
   const session = await auth();
+  const { from } = await searchParams;
 
-  // Already signed in? Skip the pitch and go straight to the dashboard.
-  if (session) {
+  // Bounce to the dashboard ONLY on a complete session (id present).
+  // Two loop-breakers (production saw ERR_TOO_MANY_REDIRECTS at
+  // /dashboard when these were missing):
+  //   1. a session WITHOUT user.id renders this page instead of bouncing;
+  //   2. when we just arrived from the dashboard (?from=dashboard), never
+  //      bounce back — the pair of redirects is the cycle itself.
+  if (session?.user?.id && from !== "dashboard") {
     redirect("/dashboard");
   }
 
