@@ -1,3 +1,8 @@
+// packages/ui/src/card.tsx
+//
+// Shared Card surface (title + optional link target) used across docs
+// and marketing pages. Server-safe — no hooks, so it can render in both
+// server and client trees.
 import { type JSX } from "react";
 
 export function Card({

@@ -3,21 +3,27 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 
-// ── Root .env pickup ────────────────────────────────────────────────────
+// ── Env pickup: app dir + repo root ────────────────────────────────────
 // Next.js only auto-loads apps/web/.env* — a keys file at the REPO ROOT
 // (where many people — including this project's own setups — naturally
 // put theirs) was silently invisible, producing "No sign-in method is
-// configured yet" despite perfectly valid keys. Merge root .env.local and
-// .env into process.env HERE (config load runs at server startup, before
-// any request), with strict precedence:
+// configured yet" despite perfectly valid keys. Merge root env files into
+// process.env HERE (config load runs at server startup, before any
+// request), with strict precedence:
 //
-//   live process.env  >  apps/web/.env* (any non-empty value)  >  root .env.local  >  root .env
+//   live process.env  >  apps/web/.env* (any non-empty value)
+//                     >  root .env.local family  >  root .env family
 //
-// Deterministic regardless of when Next loads the app-dir files:
+// Discovery covers EVERY .env* file in both directories (.env,
+// .env.local, .env.development, .env.production, .*.local variants —
+// templates ending in "example" excluded). Root files are applied in
+// tiers so .local variants win: base → non-local variants → local
+// variants. Deterministic regardless of when Next loads the app-dir
+// files:
 //   • a key defined NON-EMPTY in any apps/web/.env* file is skipped here
 //     (the app dir is the documented source of truth);
 //   • an existing process.env value is never overwritten;
-//   • empty app-dir values count as "unset" so a root value can fill them.
+//   • empty values count as "unset" so a real value can fill them.
 // Only key NAMES are ever logged — never values.
 const APP_DIR = import.meta.dirname;
 const REPO_ROOT = path.join(APP_DIR, "../..");
@@ -26,7 +32,9 @@ const REPO_ROOT = path.join(APP_DIR, "../..");
 function parseEnvFile(filePath: string): Map<string, string> {
   const out = new Map<string, string>();
   try {
-    for (const line of readFileSync(filePath, "utf8").split("\n")) {
+    // Strip a UTF-8 BOM (Windows editors add it) so the first key parses.
+    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    for (const line of raw.split("\n")) {
       const m = line.match(
         /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/,
       );
@@ -48,42 +56,62 @@ function parseEnvFile(filePath: string): Map<string, string> {
   return out;
 }
 
+/** Every .env* file in a directory except templates, sorted by tier. */
+function envFilesIn(dir: string): string[] {
+  let entries: string[] = [];
+  try {
+    entries = readdirSync(dir).filter(
+      (entry) => entry.startsWith(".env") && !entry.includes("example"),
+    );
+  } catch {
+    return [];
+  }
+  // Tier 0: ".env" itself. Tier 1: other variants (.env.development…).
+  // Tier 2: local variants (.env.local, .env.development.local…) —
+  // applied last so they win over their non-local counterparts.
+  const tier = (name: string): number =>
+    name === ".env" ? 0 : name.includes(".local") ? 2 : 1;
+  return entries.sort((a, b) => tier(a) - tier(b) || a.localeCompare(b));
+}
+
 function loadRootEnv(): void {
   // 1) Keys already provided NON-EMPTY by the app dir's own env files win.
   const appProvided = new Set<string>();
-  try {
-    for (const entry of readdirSync(APP_DIR)) {
-      // Every .env* file EXCEPT templates (…example…) — values included.
-      if (!entry.startsWith(".env") || entry.includes("example")) continue;
-      for (const [key, value] of parseEnvFile(path.join(APP_DIR, entry))) {
-        if (value.trim() !== "") appProvided.add(key);
-      }
+  for (const entry of envFilesIn(APP_DIR)) {
+    for (const [key, value] of parseEnvFile(path.join(APP_DIR, entry))) {
+      if (value.trim() !== "") appProvided.add(key);
     }
-  } catch {
-    // No app-dir env files at all — root becomes the only source.
   }
 
-  // 2) Merge root files: .env first, .env.local applied last so it wins.
+  // 2) Merge root files in tier order (base first, .local variants last).
   const merged = new Map<string, string>();
-  for (const name of [".env", ".env.local"]) {
-    const filePath = path.join(REPO_ROOT, name);
-    if (!existsSync(filePath)) continue;
-    for (const [key, value] of parseEnvFile(filePath)) merged.set(key, value);
+  const rootFiles = envFilesIn(REPO_ROOT);
+  for (const name of rootFiles) {
+    for (const [key, value] of parseEnvFile(path.join(REPO_ROOT, name))) {
+      merged.set(key, value);
+    }
   }
 
   // 3) Fill only gaps: skip app-provided keys and live process.env values.
   const applied: string[] = [];
   for (const [key, value] of merged) {
-    if (value === "" || appProvided.has(key)) continue;
+    if (value.trim() === "" || appProvided.has(key)) continue;
     if (process.env[key] === undefined) {
       process.env[key] = value;
       applied.push(key);
     }
   }
-  if (applied.length > 0) {
-    // Names only — safe for logs. Tells operators their root file is live.
+
+  // Names only — safe for logs. Two signals: files discovered (so an
+  // operator knows the root scan ran at all) and keys actually merged.
+  if (rootFiles.length > 0 || applied.length > 0) {
     console.log(
-      `[env] repo-root .env: merged ${applied.length} key(s) → ${applied.join(", ")}`,
+      `[env] repo-root scan: files [${rootFiles.join(", ") || "none"}]` +
+        (applied.length > 0
+          ? ` — merged ${applied.length} key(s) → ${applied.join(", ")}`
+          : applied.length === 0 && rootFiles.length > 0
+            ? " — 0 new keys (all empty or already provided by apps/web)"
+            : ""),
     );
   }
 }

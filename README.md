@@ -163,6 +163,25 @@ needed at build time).
 `AUTH_SECRET=` line is fine too; production always requires the real
 value.)
 
+**"No sign-in method is configured yet" although the keys exist** —
+work through this checklist (the landing page's **Env scan** panel shows
+the answers live):
+
+1. **Restart the dev server** after editing any env file — values are
+   read at startup, not on every request.
+2. **File location**: keys may live in `apps/web/.env.local` _or_ in the
+   repo root (`.env`, `.env.local`, `.env.development`, … — every
+   `.env*` variant is merged, `apps/web` wins per key). The scan panel
+   lists exactly which files were found.
+3. **Both halves are required** — e.g. `ANILIST_CLIENT_ID` _and_
+   `ANILIST_CLIENT_SECRET`; a half pair shows up as "… is set but … is
+   missing or empty" in the panel and as a preflight warning.
+4. **Variable names matter** — `ANILIST_SECRET` is not read; use
+   `ANILIST_CLIENT_SECRET`. Near-miss names are called out with the
+   rename (`NEXTAUTH_SECRET` → `AUTH_SECRET`, …).
+5. Run `pnpm preflight` — it validates the merged view and reports
+   empty keys, half pairs, and wrong names with the file to fix.
+
 **`The datasource.url property is required in your Prisma config
 file`** — `DATABASE_URL` is unset (or empty) when `prisma db push` runs.
 The `push` script now guards this with `scripts/require-db-url.mjs` and

@@ -14,6 +14,7 @@ import Link from "next/link";
 import { APP_VERSION } from "@/lib/version";
 import { SETUP_STATUS } from "@/lib/setup-status";
 import { probeDatabase } from "@/lib/status-probe";
+import { getEnvDiagnostics } from "@/lib/env-scan";
 
 export const dynamic = "force-dynamic"; // always probe fresh — never cache
 
@@ -34,6 +35,43 @@ function formatUptime(totalSeconds: number): string {
   if (hours > 0) return `${hours}h ${minutes}m`;
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
+}
+
+// Small helper component for the env-discovery footer inside the
+// provider card. Kept separate so the main render stays readable; reads
+// the same lib/env-scan diagnostics as the landing page and health route.
+function EnvScanPanel() {
+  const diag = getEnvDiagnostics();
+  const partial = diag.providers.filter((p) => p.idSet !== p.secretSet);
+
+  return (
+    <div className="mt-4 pt-4 border-t border-gray-800 text-xs text-gray-500 space-y-1">
+      <p className="font-semibold text-gray-400">Env scan</p>
+      <p>
+        {diag.files.length > 0
+          ? `Files: ${diag.files.join(", ")}`
+          : "No .env files found in apps/web/ or the repo root."}
+      </p>
+      {partial.map((p) => (
+        <p key={p.id} className="text-amber-500/90">
+          {p.label}:{" "}
+          {p.idSet
+            ? `${p.idKey} set, ${p.secretKey} missing/empty`
+            : `${p.secretKey} set, ${p.idKey} missing/empty`}
+        </p>
+      ))}
+      {diag.emptyKeys.map((key) => (
+        <p key={key} className="text-amber-500/90">
+          {key} is present but empty.
+        </p>
+      ))}
+      {diag.nearMiss.map((n) => (
+        <p key={n.found} className="text-amber-500/90">
+          {n.found} found — rename to {n.suggest}.
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export default async function StatusPage() {
@@ -168,6 +206,13 @@ export default async function StatusPage() {
               </li>
             ))}
           </ul>
+
+          {/* ── Env discovery ─────────────────────────────────────── */}
+          {/* Which .env files this process actually sees + the concrete
+              reason a row above is "Not configured" (half pair, empty
+              key, wrong name). File labels and key NAMES only — same
+              data as /api/health's env block, rendered for humans. */}
+          <EnvScanPanel />
         </section>
 
         {/* ── Links ──────────────────────────────────────────────── */}
