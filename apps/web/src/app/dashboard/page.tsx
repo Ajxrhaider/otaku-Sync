@@ -62,6 +62,13 @@ const TRACKERS = [
     connectHref: "/api/connect/shikimori",
   },
   {
+    platform: "mangabaka",
+    name: "MangaBaka",
+    initials: "MB",
+    accent: "bg-teal-600",
+    connectHref: "/api/connect/mangabaka",
+  },
+  {
     platform: "mangaupdates",
     name: "MangaUpdates",
     initials: "MU",

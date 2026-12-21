@@ -89,6 +89,11 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
       "Shikimori OAuth2 connect — confidential client on shikimori.io (register at shikimori.io/oauth/applications, scope user_rates, mandatory User-Agent, ~1-day tokens auto-rotated)",
   },
   {
+    key: "MANGABAKA_CLIENT_ID / MANGABAKA_CLIENT_SECRET / MANGABAKA_REDIRECT_URI",
+    purpose:
+      "MangaBaka OAuth connect — confidential Web client with PKCE S256 (register at mangabaka.org/my/apps/new; scopes openid/profile/library.read/offline_access, 7-day tokens, rotating refresh)",
+  },
+  {
     key: "MangaUpdates — none needed",
     purpose:
       "MU has no OAuth client registration; the form exchanges username+password server-side for a session JWT (PUT /v1/account/login; password never stored; shares the member's website session)",
@@ -158,6 +163,11 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
     route: "GET /api/connect/shikimori[/callback]",
     purpose:
       "Shikimori OAuth2 start / exchange (confidential client + PKCE S256, refresh rotation)",
+  },
+  {
+    route: "GET /api/connect/mangabaka[/callback]",
+    purpose:
+      "MangaBaka OAuth start / exchange (confidential Web client + PKCE S256, rotating refresh with retired-token protection)",
   },
   {
     route: "POST /api/connect/mangaupdates",
@@ -483,6 +493,24 @@ export default function Home() {
                 <code>SHIKIMORI_CLIENT_SECRET</code> +{" "}
                 <code>SHIKIMORI_REDIRECT_URI</code> (same URL; scope{" "}
                 <code>user_rates</code>, ~1-day tokens rotate automatically)
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>MangaBaka</strong> (sign-in + tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                mangabaka.org/my/apps/new → new application (free; Type{" "}
+                <strong>Web</strong> so it keeps the secret, shown once)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Redirect URL must match byte-for-byte{" "}
+                <code>{"{origin}/api/connect/mangabaka/callback"}</code> →{" "}
+                <code>MANGABAKA_CLIENT_ID</code> +{" "}
+                <code>MANGABAKA_CLIENT_SECRET</code> +{" "}
+                <code>MANGABAKA_REDIRECT_URI</code> (same URL; PKCE S256, 7-day
+                access + rotating refresh — retired-token reuse would revoke the
+                grant, so the app never resends one)
               </td>
             </tr>
             <tr style={{ borderBottom: "1px solid #f3f4f6" }}>

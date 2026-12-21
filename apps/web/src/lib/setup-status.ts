@@ -65,6 +65,17 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ),
   },
   {
+    label: "MangaBaka sign-in + connect (MANGABAKA_* keys)",
+    // Confidential OAuth Web client with mandatory PKCE S256 —
+    // client_id + client_secret + an exact redirect URI (see
+    // lib/mangabaka.ts). Registration at mangabaka.org/my/apps/new.
+    ok: Boolean(
+      process.env.MANGABAKA_CLIENT_ID &&
+      process.env.MANGABAKA_CLIENT_SECRET &&
+      process.env.MANGABAKA_REDIRECT_URI,
+    ),
+  },
+  {
     label: "Kitsu sign-in + connect (no key needed)",
     // Always ready: Kitsu has no browser authorization flow and no app
     // registration to obtain — the connect form exchanges credentials

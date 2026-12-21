@@ -175,6 +175,11 @@ if (!skipEnv) {
       ["SHIKIMORI_CLIENT_ID", "Shikimori connect flow"],
       ["SHIKIMORI_CLIENT_SECRET", "Shikimori connect flow"],
       ["SHIKIMORI_REDIRECT_URI", "Shikimori connect flow (exact match)"],
+      // MangaBaka confidential Web client + PKCE — same triple rule
+      // (lib/mangabaka.ts); registration at mangabaka.org/my/apps/new.
+      ["MANGABAKA_CLIENT_ID", "MangaBaka connect flow"],
+      ["MANGABAKA_CLIENT_SECRET", "MangaBaka connect flow"],
+      ["MANGABAKA_REDIRECT_URI", "MangaBaka connect flow (exact match)"],
       // Kitsu needs NO keys (password grant — lib/kitsu.ts); the pair is
       // only honored when a deployment somehow has its own registration.
       ["KITSU_CLIENT_ID", "optional Kitsu app registration"],
@@ -253,6 +258,7 @@ if (!skipEnv) {
       ["Google (alias)", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
       ["Simkl", "SIMKL_CLIENT_ID", "SIMKL_CLIENT_SECRET"],
       ["Shikimori", "SHIKIMORI_CLIENT_ID", "SHIKIMORI_CLIENT_SECRET"],
+      ["MangaBaka", "MANGABAKA_CLIENT_ID", "MANGABAKA_CLIENT_SECRET"],
       // Optional pair — half-set still means a mistake worth flagging.
       ["Kitsu (optional)", "KITSU_CLIENT_ID", "KITSU_CLIENT_SECRET"],
     ];
@@ -306,6 +312,9 @@ if (!skipEnv) {
           "SHIKIMORI_CLIENT_ID",
           "SHIKIMORI_CLIENT_SECRET",
           "SHIKIMORI_REDIRECT_URI",
+          "MANGABAKA_CLIENT_ID",
+          "MANGABAKA_CLIENT_SECRET",
+          "MANGABAKA_REDIRECT_URI",
           "AUTH_SECRET",
           "DATABASE_URL",
         ].includes(key) &&
