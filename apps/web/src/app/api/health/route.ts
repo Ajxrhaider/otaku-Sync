@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@otaku-sync/db";
 import { APP_VERSION } from "@/lib/version";
+import { getGoogleCredentials } from "@/lib/google-keys";
 
 export const dynamic = "force-dynamic"; // never cached by the router
 
@@ -42,9 +43,7 @@ export async function GET(request: Request) {
       // Provider configuration as booleans (never values) — lets external
       // monitors and the extension check which integrations are live.
       providers: {
-        google: Boolean(
-          process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
-        ),
+        google: Boolean(getGoogleCredentials()),
         anilist: Boolean(
           process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
         ),

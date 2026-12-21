@@ -7,7 +7,9 @@
 //
 // Sign-in methods (server-side env reads — booleans only, nothing secret
 // escapes to the client):
-//   • Google      → NextAuth server action (AUTH_GOOGLE_ID/SECRET)
+//   • Google      → NextAuth server action (AUTH_GOOGLE_ID/SECRET — or
+//                   the GOOGLE_CLIENT_ID/SECRET aliases; both halves must
+//                   exist — see lib/google-keys.ts)
 //   • AniList     → /api/connect/anilist     (ANILIST_CLIENT_ID/SECRET)
 //                   same flow as "connect tracker", but the callback
 //                   provisions a session when the browser is signed out
@@ -15,6 +17,7 @@
 // A deployment with NO keys shows disabled buttons + setup guidance
 // instead of buttons that 500.
 import { signIn, auth } from "@/auth";
+import { getGoogleCredentials } from "@/lib/google-keys";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -36,8 +39,10 @@ const FEATURES = [
 ] as const;
 
 // Which sign-in buttons does THIS deployment render? Evaluated once per
-// request on the server; only these booleans reach the client.
-const googleOn = Boolean(process.env.AUTH_GOOGLE_ID);
+// request on the server; only these booleans reach the client. Google
+// goes through lib/google-keys.ts so the button can never appear for a
+// half-configured credential (ID without secret used to 500 at callback).
+const googleOn = Boolean(getGoogleCredentials());
 const anilistOn = Boolean(
   process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
 );
@@ -176,8 +181,9 @@ export default async function Home({
                   Get your API keys
                 </a>{" "}
                 guide in the docs, then add AniList (easiest), MyAnimeList, or
-                Google keys to <code className="font-mono">.env.local</code> and
-                restart the dev server.
+                Google keys to <code className="font-mono">.env.local</code> (in{" "}
+                <code className="font-mono">apps/web/</code> or the repo root —
+                both work) and restart the dev server.
               </p>
             </>
           )}
@@ -191,7 +197,9 @@ export default async function Home({
               <code className="font-mono text-gray-500">
                 AUTH_GOOGLE_SECRET
               </code>{" "}
-              to add it (docs guide).
+              (or the{" "}
+              <code className="font-mono text-gray-500">GOOGLE_CLIENT_*</code>{" "}
+              aliases) to add it (docs guide).
             </p>
           )}
         </div>

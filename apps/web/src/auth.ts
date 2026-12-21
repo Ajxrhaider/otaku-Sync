@@ -25,6 +25,7 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import PostgresAdapter from "@auth/pg-adapter";
 import { Pool } from "@neondatabase/serverless";
+import { getGoogleCredentials } from "@/lib/google-keys";
 
 // One pool per server instance (Vercel serverless: one per warm lambda).
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -56,11 +57,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // exposes the same connect()/query() interface at runtime, so the types are
   // bridged with a cast instead of pulling the `pg` types into this app.
   adapter,
-  // Register the Google provider ONLY when its keys exist: an unconfigured
-  // provider makes Auth.js throw on /api/auth/signin/google (HTTP 500 in
-  // the logs). The landing page hides the button to match, and the Setup
-  // status checklist points at the "Get your API keys" guide.
-  providers: process.env.AUTH_GOOGLE_ID ? [Google] : [],
+  // Register the Google provider ONLY when BOTH credential halves exist
+  // (lib/google-keys.ts — AUTH_GOOGLE_* preferred, GOOGLE_* aliases
+  // accepted): an unconfigured provider makes Auth.js throw on
+  // /api/auth/signin/google (HTTP 500 in the logs), and a half-configured
+  // one (ID without secret) failed the same way at the callback. The
+  // landing page hides the button to match, and the Setup status
+  // checklist points at the "Get your API keys" guide.
+  providers: (() => {
+    const google = getGoogleCredentials();
+    return google ? [Google(google)] : [];
+  })(),
   callbacks: {
     async session({ session, user, token }) {
       // Database strategy passes the adapter row; JWT strategy passes the

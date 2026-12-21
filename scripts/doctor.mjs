@@ -4,7 +4,11 @@
 // Catches the problems that most often waste a first setup hour:
 //   • broken pnpm installations (e.g. the corrupted standalone shim that
 //     fails with `pnpm: 1: This: not found` / exit 127 inside turbo tasks)
-//   • wrong/missing environment variables (with the exact fix)
+//   • wrong/missing environment variables (with the exact fix) — the
+//     validation view MERGES every env source the app actually reads:
+//     apps/web/.env* first (source of truth), then repo-root .env.local
+//     and .env (picked up by next.config.ts since A0.0.15), so keys kept
+//     at the repo root are validated instead of silently ignored
 //   • Prisma client never generated (the historical MODULE_NOT_FOUND bug)
 //   • README commands that don't exist as scripts (checkDocumentedScripts
 //     guard, methodology adopted from voix-erp)
@@ -63,40 +67,62 @@ if (pnpmCheck.error || pnpmCheck.status !== 0) {
 }
 
 // ── 3. Environment variables ────────────────────────────────────────────
-if (!skipEnv) {
-  // Find the first .env file that exists (web app loads .env.local first).
-  const envCandidates = [
-    path.join(root, "apps/web/.env.local"),
-    path.join(root, "apps/web/.env"),
-    path.join(root, ".env.local"),
-    path.join(root, ".env"),
-  ];
-  // `let`: --fix may seed this from the example template below.
-  let envPath = envCandidates.find((p) => existsSync(p));
+// Every env file the web app can read, in PRECEDENCE ORDER (first
+// non-empty value wins per key) — mirrors next.config.ts's root pickup:
+// app-dir files are the source of truth, repo-root .env.local/.env are
+// fallbacks. `.env.example` templates are excluded (empty values would
+// otherwise shadow real root keys).
+const envCandidates = [
+  "apps/web/.env.local",
+  "apps/web/.env",
+  "apps/web/.env.development",
+  "apps/web/.env.production",
+  ".env.local",
+  ".env",
+].map((rel) => path.join(root, rel));
+const existingEnvFiles = envCandidates.filter((p) => existsSync(p));
+const envSources = existingEnvFiles.map((p) => path.relative(root, p));
 
-  if (!envPath) {
+if (!skipEnv) {
+  if (existingEnvFiles.length === 0 && fixMode) {
     const example = path.join(root, "apps/web/.env.example");
     const target = path.join(root, "apps/web/.env.local");
-    if (fixMode && existsSync(example)) {
+    if (existsSync(example)) {
       // Safe repair: seed .env.local from the committed template (values
       // still need filling in, but the file now exists for Next to load).
       copyFileSync(example, target);
       fixed.push("created apps/web/.env.local from .env.example");
-      envPath = target;
-    } else {
-      issues.push(
-        "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values" +
-          (fixMode ? "" : " — or re-run with --fix to auto-copy the template."),
-      );
+      existingEnvFiles.push(target);
+      envSources.push("apps/web/.env.local");
     }
   }
-  if (envPath) {
-    // Minimal KEY=VALUE parser (good enough for preflight; does not handle
-    // multi-line values, which this project does not use).
+  if (existingEnvFiles.length === 0) {
+    issues.push(
+      "No .env file found. Fix: cp apps/web/.env.example apps/web/.env.local, then fill in values" +
+        (fixMode ? "" : " — or re-run with --fix to auto-copy the template."),
+    );
+  }
+  if (existingEnvFiles.length > 0) {
+    // KEY=VALUE parser over the MERGED view: first non-empty value wins,
+    // in precedence order (same rules as next.config.ts's root pickup).
+    // Quotes are stripped so URL checks see the real value.
     const env = {};
-    for (const line of readFileSync(envPath, "utf8").split("\n")) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m) env[m[1]] = m[2];
+    for (const filePath of existingEnvFiles) {
+      for (const line of readFileSync(filePath, "utf8").split("\n")) {
+        const m = line.match(
+          /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/,
+        );
+        if (!m) continue;
+        let value = m[2];
+        if (
+          value.length >= 2 &&
+          ((value.startsWith('"') && value.endsWith('"')) ||
+            (value.startsWith("'") && value.endsWith("'")))
+        ) {
+          value = value.slice(1, -1);
+        }
+        if (value !== "" && env[m[1]] === undefined) env[m[1]] = value;
+      }
     }
 
     const required = [
@@ -105,8 +131,6 @@ if (!skipEnv) {
       ["NEXT_PUBLIC_APP_URL", "public origin, e.g. http://localhost:3000"],
     ];
     const optional = [
-      ["AUTH_GOOGLE_ID", "Google sign-in"],
-      ["AUTH_GOOGLE_SECRET", "Google sign-in"],
       ["AUTH_URL", "NextAuth canonical origin — REQUIRED on Vercel (e.g. https://osw.hizakilabs.com); local dev works without it"],
       ["ANILIST_CLIENT_ID", "AniList connect flow"],
       ["ANILIST_CLIENT_SECRET", "AniList connect flow"],
@@ -120,6 +144,17 @@ if (!skipEnv) {
     }
     for (const [key, why] of optional) {
       if (!env[key]) warnings.push(`${key} not set — ${why} will be disabled.`);
+    }
+
+    // Google needs BOTH halves of EITHER pair (lib/google-keys.ts rules:
+    // AUTH_GOOGLE_* preferred, GOOGLE_CLIENT_* aliases accepted).
+    const hasGoogle =
+      Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET) ||
+      Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+    if (!hasGoogle) {
+      warnings.push(
+        "Google sign-in keys not set (AUTH_GOOGLE_ID/SECRET or GOOGLE_CLIENT_ID/SECRET aliases) — Google sign-in will be disabled.",
+      );
     }
 
     // AUTH_SECRET must look like real entropy, not a placeholder.
@@ -265,6 +300,12 @@ if (issues.length > 0) {
 }
 
 console.log(
-  `  ✓ Toolchain OK (pnpm ${pnpmCheck.stdout?.trim() ?? "?"}), Prisma client present, Node ${process.versions.node}${skipEnv ? ", env checks skipped (--ci)" : ""}.\n`,
+  `  ✓ Toolchain OK (pnpm ${pnpmCheck.stdout?.trim() ?? "?"}), Prisma client present, Node ${process.versions.node}${
+    skipEnv
+      ? ", env checks skipped (--ci)"
+      : envSources.length > 0
+        ? `, env: ${envSources.join(" + ")}`
+        : ""
+  }.\n`,
 );
 console.log("Next: pnpm dev\n");

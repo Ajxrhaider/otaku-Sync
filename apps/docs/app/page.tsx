@@ -327,9 +327,11 @@ export default function Home() {
         </h2>
         <p style={{ color: "#6b7280", marginBottom: ".75rem" }}>
           Register on these five sites, paste the values into{" "}
-          <code>apps/web/.env.local</code> (local) and Vercel → Project →
-          Settings → Environment Variables (production). Secrets live only in
-          those two places — never in Git.
+          <code>apps/web/.env.local</code> (local, preferred) or a{" "}
+          <code>.env.local</code> at the repo root — both are read (apps/web
+          wins per key) — and Vercel → Project → Settings → Environment
+          Variables (production). Secrets live only in those places — never in
+          Git.
         </p>
         <table
           style={{

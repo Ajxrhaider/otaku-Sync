@@ -8,6 +8,40 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.15] — 2026-12-21
+
+### Fixed
+
+- **Repo-root `.env.local` / `.env` are now read** (`next.config.ts`
+  loads them at startup): keys kept at the repository root — a natural
+  place to put them, and where this project's own keys lived — were
+  silently invisible to Next (only `apps/web/.env*` is auto-loaded),
+  producing "No sign-in method is configured yet" despite valid keys.
+  Precedence is strict: live env > `apps/web/.env*` (non-empty) > root
+  `.env.local` > root `.env`; only key names are ever logged.
+- **Google sign-in half-configuration fixed**: the provider, the landing
+  button, Setup status, and `/api/health` all go through the new
+  `lib/google-keys.ts` — both credential halves are required (an ID
+  without a secret used to render a button that 500'd at the callback),
+  and the documented `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` aliases are
+  now actually read.
+- **`pnpm preflight` validates the merged env**: it parses every env
+  source the app reads (app-dir first, then repo root) instead of only
+  the first file it finds, strips quotes before URL checks, warns once
+  when no Google pair is set (either naming), and prints which files it
+  validated.
+
+### Added
+
+- Root `.env.example` template (keys may live at the repo root; points
+  at the full annotated template in `apps/web/`).
+- Landing notice, README, docs guide, and `apps/web/.env.example` now
+  document both key locations and the per-key precedence.
+
+### Changed
+
+- Version → A0.0.15.
+
 ## [0.0.14] — 2026-12-21
 
 ### Added

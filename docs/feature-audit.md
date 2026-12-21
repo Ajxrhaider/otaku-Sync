@@ -85,3 +85,8 @@ behind it. Update this file in the same PR that changes an area's status.
 | Dashboard header wraps on narrow phones               | ✅ fixed           | button group flex-wrap — no horizontal overflow at 320 px                                                         |
 | Keyless-API notes (Jikan / AniList GraphQL)           | ✅ live            | README + docs + .env.example: no key exists to obtain; nothing to register                                        |
 | Header comments on every source file                  | ✅ live            | audit found 6 files without headers — all annotated                                                               |
+| Repo-root .env.local/.env pickup                      | ✅ fixed           | next.config.ts merges root env at startup; strict precedence app-dir > root; names-only log                       |
+| Google keys: both halves + aliases                    | ✅ fixed           | lib/google-keys.ts single source (provider, landing, status, health); GOOGLE_* aliases now read                   |
+| Preflight validates merged env                        | ✅ fixed           | doctor.mjs parses every source in precedence order, strips quotes, prints files read                              |
+| Root .env.example template                            | ✅ live            | root-level template for keys-naturally-at-root setups; points to apps/web full template                           |
+| Key locations documented (app dir OR repo root)       | ✅ live            | landing notice + README + docs + .env.example state both locations and per-key precedence                         |

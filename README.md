@@ -45,8 +45,11 @@ pnpm format         # prettier --write
 ## Get your API keys
 
 Register on these sites, then paste the values into
-`apps/web/.env.local` (local) **and** Vercel → Project → Settings →
-Environment Variables (production). Nothing else stores secrets.
+`apps/web/.env.local` (local, preferred) **or** a `.env.local` at the
+repo root (both are read since A0.0.15 — `apps/web` wins per key), **and**
+Vercel → Project → Settings → Environment Variables (production). Nothing
+else stores secrets. `pnpm preflight` validates the merged view and
+prints which files it read.
 
 > **No API key exists for Jikan or AniList's GraphQL API** — both are
 > open and keyless (jikan.moe needs no registration at all). Nothing in
