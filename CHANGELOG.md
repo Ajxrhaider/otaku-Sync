@@ -8,6 +8,50 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.13] — 2026-12-21
+
+### Added
+
+- **Sign in with AniList / MyAnimeList**: the landing page now offers
+  "Continue with AniList" and "Continue with MyAnimeList" whenever those
+  key pairs are set. The tracker-connect OAuth flows double as sign-in —
+  a signed-out browser gets a provisioned local user + database session
+  (hand-minted against the Auth.js adapter, `lib/oauth-signin.ts`) and the
+  tracker token is stored as that user's credential, so a fresh sign-up
+  lands on the dashboard with the tracker already connected. Deployments
+  without Google keys are no longer locked out of the app.
+- **`pnpm db:push`** root script (alias for the guarded
+  `@otaku-sync/db push`) — README instructions now have a one-word command.
+- `.env.example` rewritten as a paste-ready guide: Vercel import steps,
+  per-key registration URIs, sign-in notes, and a "Vercel must-haves"
+  checklist (skip `VERCEL_OIDC_TOKEN` — Vercel injects it).
+
+### Fixed
+
+- **`MissingSecret` in local dev**: `.env.local` files copied from
+  `.env.example` often contain `AUTH_SECRET=` (empty string). The old
+  `??` fallback treated empty as "set" and passed `secret: ""` to Auth.js,
+  which threw `MissingSecret` at `assertConfig` on every request despite
+  the dev fallback existing. The resolver now uses truthiness
+  (`trim() ||`), so empty/whitespace falls through to the dev secret;
+  production still refuses to run without a real value.
+- **AniList OAuth had no `state` parameter** (CSRF): a crafted consent
+  URL could make a victim's browser store an attacker's AniList token.
+  `/api/connect/anilist` now mints a one-time state kept in an httpOnly
+  cookie; the callback validates and clears it before any token exchange
+  (booleans-only logging, matching the MAL flow).
+- **MAL connect wrote Prisma-only** — raw-table-only deployments lost the
+  credential. The MAL callback now uses the unified
+  `upsertTrackerCredential` (both backends, best-effort).
+- **Landing notice no longer reads as an error**: with any sign-in method
+  configured the amber box disappears (Google-only hint is muted text);
+  the full guidance box appears only when NO keys exist at all.
+
+### Changed
+
+- Setup checklist labels updated to "AniList/MAL sign-in + connect" to
+  reflect the keys' double duty (Settings + `/status`).
+
 ## [0.0.12] — 2026-12-21
 
 ### Added
