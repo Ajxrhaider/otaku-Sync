@@ -60,7 +60,16 @@ const anilistOn = Boolean(
 const malOn = Boolean(
   process.env.MAL_CLIENT_ID?.trim() && process.env.MAL_CLIENT_SECRET?.trim(),
 );
-const methodCount = [googleOn, anilistOn, malOn].filter(Boolean).length;
+// Simkl AUTH V2 needs client_id + client_secret + an exact redirect URI
+// (see lib/simkl.ts) — all three or the consent bounce can never return.
+const simklOn = Boolean(
+  process.env.SIMKL_CLIENT_ID?.trim() &&
+  process.env.SIMKL_CLIENT_SECRET?.trim() &&
+  process.env.SIMKL_REDIRECT_URI?.trim(),
+);
+const methodCount = [googleOn, anilistOn, malOn, simklOn].filter(
+  Boolean,
+).length;
 
 export default async function Home({
   searchParams,
@@ -185,6 +194,17 @@ export default async function Home({
               className={`${btnBase} bg-blue-700 hover:bg-blue-600 text-white shadow-blue-900/30 focus-visible:ring-blue-400`}
             >
               <span>Continue with MyAnimeList</span>
+            </a>
+          )}
+
+          {/* Simkl — OAuth V2 (PKCE) via simkl.com consent → api.simkl.com
+              token exchange; needs SIMKL_CLIENT_ID/SECRET/REDIRECT_URI. */}
+          {simklOn && (
+            <a
+              href="/api/connect/simkl"
+              className={`${btnBase} bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30 focus-visible:ring-emerald-400`}
+            >
+              <span>Continue with Simkl</span>
             </a>
           )}
 
