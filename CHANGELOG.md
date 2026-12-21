@@ -8,6 +8,36 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.17] — 2026-12-21
+
+### Fixed
+
+- **Quoted env values handled everywhere** (user report: _"there are
+  quotation marks after the equal sign on all the keys"_): value parsing
+  in `next.config.ts`, `lib/env-scan.ts`, and `pnpm preflight` now
+  straightens Unicode curly quotes (pasted from docs/chat) and takes the
+  content between a leading quote and its match — `KEY="value"` counts
+  as set (trailing comments drop away) and `KEY=""` counts as **empty**,
+  so a quoted template is never mistaken for a configured key.
+
+### Added
+
+- **Credential sweep** (`lib/env-scan.ts` + preflight): recognized keys
+  holding real values in files the app never reads — `mykeys.txt`,
+  `notes.json`, backups — are reported by file + key name: _"Values for
+  ANILIST_CLIENT_ID found in mykeys.txt — copy them into
+  apps/web/.env.local and restart."_ Covers "my keys were in the root of
+  the repo, just not in an env file".
+- Empty-key messages now name **which file** each blank key is in, and
+  the landing panel states the fix outright ("paste real values after
+  each `=` — double quotes are fine — and restart").
+- Startup warning when env files exist but no sign-in key has a value
+  (the unfilled-template state) — names only.
+
+### Changed
+
+- Version → A0.0.17.
+
 ## [0.0.16] — 2026-12-21
 
 ### Added
