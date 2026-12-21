@@ -87,6 +87,10 @@ const CREDENTIAL_KEYS = [
   "AUTH_GOOGLE_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
+  // Optional pair: Kitsu works with NO keys (password grant), but a
+  // self-hosted app registration is honored when both halves are set.
+  "KITSU_CLIENT_ID",
+  "KITSU_CLIENT_SECRET",
   "AUTH_SECRET",
 ] as const;
 

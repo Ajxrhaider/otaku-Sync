@@ -8,6 +8,41 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.19] — 2026-12-21
+
+### Added
+
+- **Kitsu integration (sign-in + tracker connect)** — the third platform,
+  and the first one without a browser consent screen: Kitsu's API lists
+  Authorization Code as "not yet implemented" and offers only the
+  password grant (verified against the live service and maintained client
+  libraries). So the flow is a credential form (landing + dashboard card)
+  → `POST /api/connect/kitsu` → server-side token exchange at
+  `kitsu.io/api/oauth/token` → the password is discarded immediately and
+  only tokens are stored through the same unified upsert the OAuth
+  callbacks use. Dual-purpose contract kept: signed-out visitors get a
+  provisioned session + auto-linked account; signed-in users link.
+  - `lib/kitsu.ts` — exchange/self/refresh helpers; explicit non-browser
+    User-Agent + kitsu.io default (kitsu.app sits behind Cloudflare
+    challenges); optional `KITSU_CLIENT_ID`/`KITSU_CLIENT_SECRET` honored
+    when both are set, zero keys required otherwise.
+  - `components/kitsu-connect-form.tsx` — plain `<form method="post">`
+    (works without JS) with an explicit disclosure line about what
+    happens to the password.
+  - Wired through: dashboard tracker card + success/error banners,
+    landing flash banner, `ALLOWED_PLATFORMS` on credentials DELETE and
+    Test-connection (Kitsu self probe), setup checklist row, env-scan
+    recognized keys, preflight optional/half-pair warnings,
+    `providers.kitsu` on `/api/health`, both `.env.example` templates,
+    README setup table, docs key + route tables.
+  - Rate-limited 5 exchanges/min/IP (tighter than OAuth starts — this
+    endpoint is a direct password oracle); failures flash generic
+    `?connectError=kitsu` copy, never provider payloads.
+
+### Changed
+
+- Version → A0.0.19.
+
 ## [0.0.18] — 2026-12-21
 
 ### Fixed

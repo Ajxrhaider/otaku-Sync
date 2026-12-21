@@ -73,6 +73,11 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
     key: "MAL_CLIENT_ID / MAL_CLIENT_SECRET / MAL_REDIRECT_URI",
     purpose: "MyAnimeList connect flow (PKCE)",
   },
+  {
+    key: "KITSU_CLIENT_ID / KITSU_CLIENT_SECRET (optional)",
+    purpose:
+      "Kitsu connect — needs NO keys at all (password grant; set both only with your own Kitsu app registration)",
+  },
 ];
 
 const ROUTES: Array<{ route: string; purpose: string }> = [
@@ -102,7 +107,13 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
   },
   {
     route: "POST /api/credentials/test",
-    purpose: "Verify a stored tracker token (AniList Viewer / MAL users/me)",
+    purpose:
+      "Verify a stored tracker token (AniList Viewer / MAL users/me / Kitsu self)",
+  },
+  {
+    route: "POST /api/connect/kitsu",
+    purpose:
+      "Kitsu sign-in + link (no consent screen exists — password grant exchange)",
   },
   {
     route: "POST /api/sync",

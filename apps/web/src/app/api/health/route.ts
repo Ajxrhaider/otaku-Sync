@@ -68,6 +68,9 @@ export async function GET(request: Request) {
       // monitors and the extension check which integrations are live.
       providers: {
         google: Boolean(getGoogleCredentials()),
+        // Kitsu needs no env keys at all (password grant, lib/kitsu.ts) —
+        // the connect route ships with the app, so it is always live.
+        kitsu: true,
         anilist:
           nonEmpty("ANILIST_CLIENT_ID") && nonEmpty("ANILIST_CLIENT_SECRET"),
         myanimelist: nonEmpty("MAL_CLIENT_ID") && nonEmpty("MAL_CLIENT_SECRET"),
