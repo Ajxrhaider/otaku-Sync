@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { disconnectTracker, getConnectedTrackers } from "@/lib/trackers";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 
 // Platforms this deployment knows how to unlink (the two OAuth flows that
 // are fully wired). Anything else is rejected before touching storage.

@@ -1,0 +1,12 @@
+# Prettier ignore — generated/derived files only (source stays formatted).
+node_modules
+.next
+.turbo
+.plasmo
+dist
+build
+coverage
+packages/db/src/generated
+pnpm-lock.yaml
+*.woff
+*.woff2

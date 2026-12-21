@@ -179,11 +179,27 @@ export function QueuePlayground({
           type="button"
           disabled={submitting}
           onClick={async () => {
-            await fetch("/api/sync/queue", { method: "DELETE" });
-            setStatus("Queue cleared.");
-            await refresh();
+            // Guarded like the other controls: disable while in flight and
+            // surface failures inline instead of claiming success blindly.
+            if (submitting) return;
+            setSubmitting(true);
+            setStatus(null);
+            try {
+              const res = await fetch("/api/sync/queue", { method: "DELETE" });
+              if (res.ok) {
+                setStatus("Queue cleared.");
+                await refresh();
+              } else {
+                setStatus(`Clear failed (HTTP ${res.status}).`);
+              }
+            } catch (err) {
+              setStatus("Network error — queue not cleared.");
+              console.error("[QueuePlayground] clear failed:", err);
+            } finally {
+              setSubmitting(false);
+            }
           }}
-          className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold px-4 py-2 rounded-lg border border-gray-700 transition-colors"
+          className="bg-gray-800 hover:bg-gray-700 disabled:bg-gray-900 disabled:text-gray-600 text-gray-300 text-sm font-semibold px-4 py-2 rounded-lg border border-gray-700 transition-colors"
         >
           Clear queue
         </button>
