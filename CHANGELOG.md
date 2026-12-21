@@ -8,6 +8,40 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.16] — 2026-12-21
+
+### Added
+
+- **Env-scan diagnostics for the zero-method state** (`lib/env-scan.ts`):
+  the landing notice, `/status`, and `/api/health` now report which .env
+  files exist (every `.env*` variant in `apps/web/` and the repo root),
+  which provider is half-configured (id set, secret empty), which
+  recognized keys are present-but-empty, and near-miss key names to
+  rename (`ANILIST_SECRET` → `ANILIST_CLIENT_SECRET`, `NEXTAUTH_SECRET`
+  → `AUTH_SECRET`, …). File labels and key NAMES only — never values.
+- Health payload gains an `env` block (`files`, `partial`, `emptyKeys`,
+  `nearMiss`) so probes can explain a `providers:false` row.
+
+### Fixed
+
+- **Root env discovery widened to every `.env*` file** — `.env`,
+  `.env.local`, `.env.development`, `.env.production`, and `*.local`
+  variants at the repo root are now merged (previously only `.env` and
+  `.env.local`), with tiered precedence so `.local` wins.
+- **UTF-8 BOM tolerance** in both env parsers — a BOM pasted by Windows
+  editors no longer silently drops the first key.
+- AniList/MyAnimeList button and health checks now trim values (a
+  whitespace-only secret no longer renders a button that fails).
+- `pnpm preflight` discovers env files dynamically (same coverage as the
+  app), flags half-configured pairs, near-miss names, and
+  present-but-empty keys with the exact file.
+
+### Changed
+
+- Header comments added to the seven code files that lacked them
+  (postcss config, three `@repo/ui` components, three sync-core tests).
+- Version → A0.0.16.
+
 ## [0.0.15] — 2026-12-21
 
 ### Fixed
