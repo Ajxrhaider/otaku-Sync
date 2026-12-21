@@ -3,6 +3,9 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Don't advertise the framework in the X-Powered-By header (minor
+  // fingerprinting surface — off by default in production hardening).
+  poweredByHeader: false,
   // Explicit Turborepo-aware root: without it Next infers the workspace root
   // from the app directory and can fail to resolve `next/package.json` (seen
   // as "Next.js inferred your workspace root, but it may not be correct").

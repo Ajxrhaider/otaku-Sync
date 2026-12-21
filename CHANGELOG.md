@@ -28,6 +28,23 @@ be real — never invented.
   for the rate limiter + client-IP helper; smoke suite extended to 11
   checks (`/settings` 307, `DELETE /api/credentials` 401).
 
+### Fixed
+
+- **Production `ERR_TOO_MANY_REDIRECTS` at /dashboard** (osw.hizakilabs.com):
+  landing ⇄ dashboard mutual redirects looped when a session existed
+  without `user.id` (or auth flapped between requests). Now: landing only
+  bounces on a *complete* session and never when `?from=dashboard`;
+  dashboard redirects to `/?from=dashboard` only when signed out and
+  renders an inline "sign out and sign in again" card when the id is
+  missing; the proxy's cookie presence-check matches any cookie containing
+  `session` (all NextAuth name variants). Bounded to zero cycles.
+- `session.user.id` now guaranteed by `auth.ts` (adapter `user.id` with
+  `token.sub` fallback) + a `next-auth.d.ts` type augmentation.
+
+### Security
+
+- `X-Powered-By` header disabled (`poweredByHeader: false`).
+
 ### Changed
 
 - Dependency refresh: extension → React 19.3.1 + @types/react 19 +

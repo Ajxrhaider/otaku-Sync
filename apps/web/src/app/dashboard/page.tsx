@@ -47,17 +47,45 @@ export default async function DashboardPage({
 }) {
   const session = await auth();
 
-  // Unauthenticated visitors get sent to the landing page (which offers
-  // the Google sign-in).
+  // Unauthenticated visitors get sent to the landing page. The ?from=
+  // marker tells the landing page NOT to bounce back here — without it a
+  // flaky session (null here / present there) loops forever
+  // (ERR_TOO_MANY_REDIRECTS in production).
   if (!session) {
-    redirect("/");
+    redirect("/?from=dashboard");
   }
 
   const userId = session.user?.id;
   if (!userId) {
-    // Session exists but carries no user id (rare adapter/cookie edge case):
-    // treat as signed out rather than rendering a broken dashboard.
-    redirect("/");
+    // Session cookie exists but carries no user id (adapter/session edge
+    // case). NEVER redirect from this state — landing ⇄ dashboard
+    // redirects here were the production loop. Render an inline recovery
+    // card instead: sign out, sign back in, the id repopulates.
+    return (
+      <div className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8">
+        <div className="max-w-md mx-auto mt-16 bg-gray-900 border border-amber-900/60 rounded-xl p-6 shadow-xl shadow-black/20 text-center">
+          <p className="text-4xl mb-3" aria-hidden>
+            ⚠️
+          </p>
+          <h1 className="text-xl font-semibold mb-2">
+            Session needs a refresh
+          </h1>
+          <p className="text-sm text-gray-400 mb-6">
+            You&apos;re signed in, but this session has no user id yet — usually
+            after a database or auth-secret change. Signing out and back in
+            fixes it.
+          </p>
+          <form action={handleSignOut}>
+            <button
+              type="submit"
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-indigo-400"
+            >
+              Sign out and sign in again
+            </button>
+          </form>
+        </div>
+      </div>
+    );
   }
 
   // Unified read (raw SQL with Prisma fallback — see lib/trackers.ts),

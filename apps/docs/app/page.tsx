@@ -331,6 +331,96 @@ export default function Home() {
         </table>
       </section>
 
+      {/* ── Troubleshooting ────────────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2
+          style={{
+            fontSize: "1.35rem",
+            fontWeight: 700,
+            marginBottom: ".6rem",
+          }}
+        >
+          Troubleshooting
+        </h2>
+        <p style={{ marginBottom: ".5rem" }}>
+          <strong>
+            <code>pnpm: 1: This: not found</code> (exit 127) inside turbo tasks
+          </strong>{" "}
+          — your standalone pnpm shim is corrupted. Fix, then re-run:
+        </p>
+        <pre
+          style={{
+            background: "#111827",
+            color: "#e5e7eb",
+            padding: ".75rem 1rem",
+            borderRadius: ".5rem",
+            overflowX: "auto",
+            fontSize: ".85rem",
+            marginBottom: "1rem",
+          }}
+        >
+          {`rm -rf ~/.local/share/pnpm/bin/pnpm ~/.local/share/pnpm/store/v11/links/@pnpm
+curl -fsSL https://get.pnpm.io/install.sh | sh -
+pnpm install && pnpm preflight`}
+        </pre>
+        <p style={{ marginBottom: ".5rem" }}>
+          <strong>
+            <code>ERR_TOO_MANY_REDIRECTS</code> at /dashboard
+          </strong>{" "}
+          — always caused by a session cookie that exists but carries no user id
+          (database/auth-secret change, or a stale cookie). The app now renders
+          a &quot;sign out and sign in again&quot; card instead of bouncing.
+          Hard-fix: clear site cookies for the domain, sign in again.
+        </p>
+        <p>
+          <strong>Sign-in fails on a fresh deploy</strong> — the Google OAuth
+          callback must be registered in Google Cloud Console for the deployed
+          origin (e.g.{" "}
+          <code>https://osw.hizakilabs.com/api/auth/callback/google</code>), and{" "}
+          <code>AUTH_URL</code> / <code>NEXT_PUBLIC_APP_URL</code> must match
+          that origin exactly.
+        </p>
+      </section>
+
+      {/* ── Deploying (Vercel free tier) ───────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <h2
+          style={{
+            fontSize: "1.35rem",
+            fontWeight: 700,
+            marginBottom: ".6rem",
+          }}
+        >
+          Deploying to Vercel (zero-cost)
+        </h2>
+        <ol style={{ paddingLeft: "1.25rem" }}>
+          <li>
+            Import the repo — one project per app: <code>apps/web</code> (web)
+            and <code>apps/docs</code> (docs). Root directory per project; build
+            command <code>pnpm build</code>.
+          </li>
+          <li>
+            Set env vars on the web project: <code>AUTH_SECRET</code>,{" "}
+            <code>DATABASE_URL</code>, <code>AUTH_URL</code> +
+            <code>NEXT_PUBLIC_APP_URL</code> (the public origin),{" "}
+            <code>AUTH_GOOGLE_ID</code> / <code>AUTH_GOOGLE_SECRET</code>.
+          </li>
+          <li>
+            Provision the schema once against the production database:{" "}
+            <code>pnpm --filter @otaku-sync/db push</code> (creates the
+            User/Session/Account tables the Google sign-in needs).
+          </li>
+          <li>
+            Register the Google OAuth redirect URI:{" "}
+            <code>{"{origin}/api/auth/callback/google"}</code>.
+          </li>
+          <li>
+            Deploy — <code>db:generate</code> runs automatically inside the
+            build; fonts are self-hosted so no external network is needed.
+          </li>
+        </ol>
+      </section>
+
       {/* ── House rules ────────────────────────────────────────── */}
       <section style={{ marginBottom: "2.5rem" }}>
         <h2
