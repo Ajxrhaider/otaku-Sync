@@ -23,7 +23,7 @@
 //          the generated Prisma client is absent. Values inside an existing
 //          .env are NEVER rewritten — bad values are still reported.
 
-import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,17 +69,31 @@ if (pnpmCheck.error || pnpmCheck.status !== 0) {
 // ── 3. Environment variables ────────────────────────────────────────────
 // Every env file the web app can read, in PRECEDENCE ORDER (first
 // non-empty value wins per key) — mirrors next.config.ts's root pickup:
-// app-dir files are the source of truth, repo-root .env.local/.env are
-// fallbacks. `.env.example` templates are excluded (empty values would
-// otherwise shadow real root keys).
+// app-dir files are the source of truth, repo-root files are fallbacks,
+// and within each directory .local variants beat plain variants (the
+// order Next itself uses). Discovered dynamically so .env.development,
+// .env.production, and friends are covered too. `.env.example` templates
+// are excluded (empty values would otherwise shadow real keys).
+function discoverEnvFiles(dir, prefix) {
+  let entries = [];
+  try {
+    entries = readdirSync(dir).filter(
+      (name) => name.startsWith(".env") && !name.includes("example"),
+    );
+  } catch {
+    return [];
+  }
+  // First-wins ordering: .local (0) > named variants (1) > .env (2).
+  const tier = (name) =>
+    name.includes(".local") ? 0 : name === ".env" ? 2 : 1;
+  return entries
+    .sort((a, b) => tier(a) - tier(b) || a.localeCompare(b))
+    .map((name) => path.join(dir, name));
+}
 const envCandidates = [
-  "apps/web/.env.local",
-  "apps/web/.env",
-  "apps/web/.env.development",
-  "apps/web/.env.production",
-  ".env.local",
-  ".env",
-].map((rel) => path.join(root, rel));
+  ...discoverEnvFiles(path.join(root, "apps/web"), "apps/web/"),
+  ...discoverEnvFiles(root, ""),
+];
 const existingEnvFiles = envCandidates.filter((p) => existsSync(p));
 const envSources = existingEnvFiles.map((p) => path.relative(root, p));
 
@@ -107,8 +121,12 @@ if (!skipEnv) {
     // in precedence order (same rules as next.config.ts's root pickup).
     // Quotes are stripped so URL checks see the real value.
     const env = {};
+    // Key → file where it appears with an EMPTY value (diagnostics).
+    const emptyInFiles = {};
     for (const filePath of existingEnvFiles) {
-      for (const line of readFileSync(filePath, "utf8").split("\n")) {
+      // Strip a UTF-8 BOM (Windows editors) so the first key parses.
+      const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+      for (const line of raw.split("\n")) {
         const m = line.match(
           /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/,
         );
@@ -122,6 +140,11 @@ if (!skipEnv) {
           value = value.slice(1, -1);
         }
         if (value !== "" && env[m[1]] === undefined) env[m[1]] = value;
+        // Remember present-but-empty keys (first occurrence) — a blank
+        // line in the file is the classic half-filled template.
+        if (value === "" && emptyInFiles[m[1]] === undefined) {
+          emptyInFiles[m[1]] = path.relative(root, filePath);
+        }
       }
     }
 
@@ -155,6 +178,65 @@ if (!skipEnv) {
       warnings.push(
         "Google sign-in keys not set (AUTH_GOOGLE_ID/SECRET or GOOGLE_CLIENT_ID/SECRET aliases) — Google sign-in will be disabled.",
       );
+    }
+
+    // ── Diagnostics: why a provider is off ──────────────────────────
+    // Half-configured pairs (id set, secret blank) and near-miss key
+    // names — the two mistakes that look identical to the user ("still
+    // not working") but have different fixes. Names/files only.
+    const halves = [
+      ["AniList", "ANILIST_CLIENT_ID", "ANILIST_CLIENT_SECRET"],
+      ["MyAnimeList", "MAL_CLIENT_ID", "MAL_CLIENT_SECRET"],
+      ["Google", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
+      ["Google (alias)", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+    ];
+    for (const [label, idKey, secretKey] of halves) {
+      const idSet = Boolean(env[idKey]);
+      const secretSet = Boolean(env[secretKey]);
+      if (idSet !== secretSet) {
+        warnings.push(
+          `${label} is HALF-configured: ${idSet ? idKey : secretKey} is set but ` +
+            `${idSet ? secretKey : idKey} is missing/empty — both halves are required.`,
+        );
+      }
+    }
+    // Wrong-name keys whose canonical target is unset.
+    const nearMiss = [
+      ["ANILIST_ID", "ANILIST_CLIENT_ID"],
+      ["ANILIST_SECRET", "ANILIST_CLIENT_SECRET"],
+      ["MAL_ID", "MAL_CLIENT_ID"],
+      ["MAL_SECRET", "MAL_CLIENT_SECRET"],
+      ["GOOGLE_ID", "AUTH_GOOGLE_ID"],
+      ["GOOGLE_SECRET", "AUTH_GOOGLE_SECRET"],
+      ["NEXTAUTH_SECRET", "AUTH_SECRET"],
+      ["NEXTAUTH_URL", "NEXT_PUBLIC_APP_URL"],
+    ];
+    for (const [wrong, right] of nearMiss) {
+      if (env[wrong] && !env[right]) {
+        warnings.push(
+          `Found ${wrong} but ${right} is unset — rename ${wrong} to ${right}.`,
+        );
+      }
+    }
+    // Present-but-empty recognized keys (file exists, line is blank).
+    for (const [key, file] of Object.entries(emptyInFiles)) {
+      if (
+        [
+          "ANILIST_CLIENT_ID",
+          "ANILIST_CLIENT_SECRET",
+          "MAL_CLIENT_ID",
+          "MAL_CLIENT_SECRET",
+          "AUTH_GOOGLE_ID",
+          "AUTH_GOOGLE_SECRET",
+          "GOOGLE_CLIENT_ID",
+          "GOOGLE_CLIENT_SECRET",
+          "AUTH_SECRET",
+          "DATABASE_URL",
+        ].includes(key) &&
+        !env[key]
+      ) {
+        warnings.push(`${key} is present but EMPTY in ${file} — fill it in.`);
+      }
     }
 
     // AUTH_SECRET must look like real entropy, not a placeholder.

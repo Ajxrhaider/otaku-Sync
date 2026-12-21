@@ -15,9 +15,13 @@
 //                   provisions a session when the browser is signed out
 //   • MyAnimeList → /api/connect/myanimelist (MAL_CLIENT_ID/SECRET)
 // A deployment with NO keys shows disabled buttons + setup guidance
-// instead of buttons that 500.
+// instead of buttons that 500. The zero-method state additionally renders
+// an "Env scan" panel (lib/env-scan.ts): which .env files were found,
+// which halves are missing/empty, and near-miss key names to rename —
+// file labels and key NAMES only, never values.
 import { signIn, auth } from "@/auth";
 import { getGoogleCredentials } from "@/lib/google-keys";
+import { getEnvDiagnostics } from "@/lib/env-scan";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -42,12 +46,15 @@ const FEATURES = [
 // request on the server; only these booleans reach the client. Google
 // goes through lib/google-keys.ts so the button can never appear for a
 // half-configured credential (ID without secret used to 500 at callback).
+// AniList/MAL trim whitespace — a stray space in the env file must not
+// render a button that fails at the token exchange.
 const googleOn = Boolean(getGoogleCredentials());
 const anilistOn = Boolean(
-  process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
+  process.env.ANILIST_CLIENT_ID?.trim() &&
+  process.env.ANILIST_CLIENT_SECRET?.trim(),
 );
 const malOn = Boolean(
-  process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET,
+  process.env.MAL_CLIENT_ID?.trim() && process.env.MAL_CLIENT_SECRET?.trim(),
 );
 const methodCount = [googleOn, anilistOn, malOn].filter(Boolean).length;
 
@@ -74,6 +81,13 @@ export default async function Home({
   // identical in shape (focus ring, press state, mobile full-width).
   const btnBase =
     "w-full flex items-center justify-center px-6 py-3 rounded-xl font-semibold transition-all shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 active:scale-[0.99]";
+
+  // Diagnostics ONLY in the zero-method state — the common visitor never
+  // pays for the filesystem scan, and the operator who needs it gets
+  // concrete facts ("found repo-root .env.local — ANILIST_CLIENT_ID set,
+  // ANILIST_CLIENT_SECRET missing") instead of a generic hint.
+  const diag = methodCount === 0 ? getEnvDiagnostics() : null;
+  const partial = diag?.providers.filter((p) => p.idSet || p.secretSet) ?? [];
 
   return (
     <main
@@ -185,6 +199,51 @@ export default async function Home({
                 <code className="font-mono">apps/web/</code> or the repo root —
                 both work) and restart the dev server.
               </p>
+
+              {/* ── Env scan panel ────────────────────────────────── */}
+              {/* Turns "it still doesn't work" into a precise diagnosis:
+                  which files exist, which halves are missing or empty,
+                  and wrong key names to rename. Names only — no values
+                  ever reach the browser. */}
+              {diag && (
+                <div className="text-[11px] leading-relaxed bg-gray-950/70 border border-gray-800 text-gray-400 rounded-lg px-3 py-2 text-left space-y-1">
+                  <p className="font-semibold text-gray-300">Env scan</p>
+                  <p>
+                    {diag.files.length > 0
+                      ? `Files found: ${diag.files.join(", ")}`
+                      : "No .env files found in apps/web/ or the repo root — copy apps/web/.env.example to .env.local."}
+                  </p>
+                  {partial.length === 0 && diag.emptyKeys.length === 0 && (
+                    <p>
+                      No AniList, MyAnimeList, or Google keys are set in the
+                      merged view.
+                    </p>
+                  )}
+                  {partial.map((p) => (
+                    <p key={p.id}>
+                      {p.label}:{" "}
+                      {p.idSet && !p.secretSet
+                        ? `${p.idKey} is set but ${p.secretKey} is missing or empty.`
+                        : !p.idSet && p.secretSet
+                          ? `${p.secretKey} is set but ${p.idKey} is missing or empty.`
+                          : "both halves set — provider not active."}
+                    </p>
+                  ))}
+                  {diag.emptyKeys.map((key) => (
+                    <p key={key}>
+                      <code className="font-mono">{key}</code> is present but
+                      empty.
+                    </p>
+                  ))}
+                  {diag.nearMiss.map((n) => (
+                    <p key={n.found}>
+                      Found <code className="font-mono">{n.found}</code> —
+                      rename it to{" "}
+                      <code className="font-mono">{n.suggest}</code>.
+                    </p>
+                  ))}
+                </div>
+              )}
             </>
           )}
 

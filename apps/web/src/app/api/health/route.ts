@@ -4,13 +4,20 @@
 //   200 + { status: "ok" }        → process up AND database reachable
 //   200 + { status: "degraded" }  → process up, database unreachable
 // Never exposes env values, connection strings, or stack traces — safe to
-// probe from uptime monitors and Vercel deployment checks.
+// probe from uptime monitors and Vercel deployment checks. The `env` block
+// carries file labels and key NAMES only (lib/env-scan.ts) so an operator
+// can see why providers are off directly from the probe.
 import { NextResponse } from "next/server";
 import { prisma } from "@otaku-sync/db";
 import { APP_VERSION } from "@/lib/version";
 import { getGoogleCredentials } from "@/lib/google-keys";
+import { getEnvDiagnostics } from "@/lib/env-scan";
 
 export const dynamic = "force-dynamic"; // never cached by the router
+
+// Trimmed boolean — a whitespace-only value must not count as configured
+// (a stray space in the env file used to render buttons that 500'd).
+const nonEmpty = (key: string) => Boolean(process.env[key]?.trim());
 
 export async function GET(request: Request) {
   const started = process.hrtime.bigint();
@@ -31,6 +38,11 @@ export async function GET(request: Request) {
 
   const latencyMs = Number(process.hrtime.bigint() - started) / 1e6;
 
+  // Cheap filesystem scan (directory listings only) — runs on every probe,
+  // so keep it to names. Partial/empty/near-miss entries explain a
+  // providers:false row without ever exposing a value.
+  const diag = getEnvDiagnostics();
+
   return NextResponse.json(
     {
       status: database === "up" ? "ok" : "degraded",
@@ -44,12 +56,19 @@ export async function GET(request: Request) {
       // monitors and the extension check which integrations are live.
       providers: {
         google: Boolean(getGoogleCredentials()),
-        anilist: Boolean(
-          process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
-        ),
-        myanimelist: Boolean(
-          process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET,
-        ),
+        anilist:
+          nonEmpty("ANILIST_CLIENT_ID") && nonEmpty("ANILIST_CLIENT_SECRET"),
+        myanimelist: nonEmpty("MAL_CLIENT_ID") && nonEmpty("MAL_CLIENT_SECRET"),
+      },
+      // Env discovery: which .env files exist + why a provider is off —
+      // half-configured pairs and wrong-name keys, NAMES only.
+      env: {
+        files: diag.files,
+        partial: diag.providers
+          .filter((p) => p.idSet !== p.secretSet)
+          .map((p) => p.id),
+        emptyKeys: diag.emptyKeys,
+        nearMiss: diag.nearMiss,
       },
       // Session-secret state as an ENUM, never the value: "set" when a
       // real AUTH_SECRET is present, "dev-fallback" when it is empty and
