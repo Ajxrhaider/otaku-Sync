@@ -39,6 +39,19 @@ export async function GET(request: Request) {
       // actually serving traffic.
       version: APP_VERSION,
       database,
+      // Provider configuration as booleans (never values) — lets external
+      // monitors and the extension check which integrations are live.
+      providers: {
+        google: Boolean(
+          process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
+        ),
+        anilist: Boolean(
+          process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
+        ),
+        myanimelist: Boolean(
+          process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET,
+        ),
+      },
       requestId,
       latencyMs: Math.round(latencyMs * 10) / 10,
       uptimeSec: Math.round(process.uptime()),
