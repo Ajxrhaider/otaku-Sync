@@ -68,6 +68,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     const google = getGoogleCredentials();
     return google ? [Google(google)] : [];
   })(),
+  // Route every Auth.js failure through OUR page instead of the built-in
+  // bare "Server error — check the server logs" screen: app/auth/error
+  // maps the code to a cause and runs the live auth-tables probe, so the
+  // `pnpm db:push` case (relation "users" does not exist) diagnoses
+  // itself without anyone reading terminal logs.
+  pages: {
+    error: "/auth/error",
+  },
   callbacks: {
     async session({ session, user, token }) {
       // Database strategy passes the adapter row; JWT strategy passes the

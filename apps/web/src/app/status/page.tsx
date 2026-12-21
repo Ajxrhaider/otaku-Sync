@@ -15,6 +15,7 @@ import { APP_VERSION } from "@/lib/version";
 import { SETUP_STATUS } from "@/lib/setup-status";
 import { probeDatabase } from "@/lib/status-probe";
 import { getEnvDiagnostics } from "@/lib/env-scan";
+import { checkAuthTables } from "@/lib/auth-tables";
 
 export const dynamic = "force-dynamic"; // always probe fresh — never cache
 
@@ -89,6 +90,10 @@ export default async function StatusPage() {
   // purity lint forbids performance.now() inside components; a status
   // page that 500s during an outage is worse than useless anyway).
   const { database, latencyMs } = await probeDatabase();
+  // Missing auth tables turn every sign-in into NextAuth's bare "Server
+  // error" — surface the actual cause (and the one-command fix) here,
+  // where operators already look. Never throws; unreachable → no banner.
+  const authTables = database === "up" ? await checkAuthTables() : null;
 
   const operational = database === "up";
   const configuredCount = SETUP_STATUS.filter((row) => row.ok).length;
@@ -143,6 +148,30 @@ export default async function StatusPage() {
             </p>
           </div>
         </div>
+
+        {/* ── Auth-tables warning ─────────────────────────────────── */}
+        {/* Only renders when the DB answers but `pnpm db:push` never ran
+            — the exact state behind NextAuth's unhelpful "Server error"
+            on the sign-in callback. Names + the one-command fix. */}
+        {authTables && !authTables.ok && (
+          <div
+            role="alert"
+            className="bg-amber-950/50 border border-amber-800 rounded-xl px-4 py-4 mb-6 shadow-xl shadow-black/20 text-sm"
+          >
+            <p className="font-semibold text-amber-300">
+              Auth tables missing: {authTables.missing.join(", ")}
+            </p>
+            <p className="text-amber-200/80 mt-1">
+              The database was never seeded with the schema — every sign-in will
+              fail with{" "}
+              <code className="font-mono">
+                relation &quot;users&quot; does not exist
+              </code>{" "}
+              until you run <code className="font-mono">pnpm db:push</code> once
+              (from the repo root), then restart the dev server.
+            </p>
+          </div>
+        )}
 
         {/* ── Service cards ──────────────────────────────────────── */}
         {/* Three at-a-glance facts; grid stacks to one column on phones */}
