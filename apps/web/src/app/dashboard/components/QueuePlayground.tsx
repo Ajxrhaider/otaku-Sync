@@ -92,8 +92,8 @@ export function QueuePlayground({
       <p className="text-sm text-gray-400 mb-4">
         Queue a progress mutation like an offline device would — the resolver
         merges per field by timestamp (later write wins per field, never per
-        record). Try queuing a <em>chapter</em> update and an{" "}
-        <em>episode</em> update back-to-back: both survive.
+        record). Try queuing a <em>chapter</em> update and an <em>episode</em>{" "}
+        update back-to-back: both survive.
       </p>
 
       {/* Mutation builder — compact grid that stacks on mobile */}

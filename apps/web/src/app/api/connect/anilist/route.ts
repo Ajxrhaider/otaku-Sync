@@ -5,10 +5,25 @@
 // Plain <a> links on the dashboard point here (never next/link — the route
 // leaves the origin, so the RSC payload fetch would fail and warn).
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
   const clientId = process.env.ANILIST_CLIENT_ID;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+
+  // Bounded starts per client IP (voix-style login limits): 15 OAuth
+  // initiations/minute — slows credential-stuffing against the consent hop.
+  const limit = rateLimit(
+    `connect-anilist:${clientIp(request.headers)}`,
+    15,
+    60_000,
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many connection attempts — try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
 
   // Fail loudly but safely when the deployment is missing OAuth config —
   // a redirect to AniList with an empty client id would 400 there instead.

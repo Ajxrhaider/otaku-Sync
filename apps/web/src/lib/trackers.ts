@@ -170,6 +170,43 @@ export async function upsertTrackerCredential(
 }
 
 /**
+ * Remove a tracker connection for a user from BOTH storage sources
+ * (best-effort, mirroring the write path above). Succeeds when at least one
+ * backend accepted the delete OR when no row existed at all (idempotent —
+ * pressing Disconnect twice must not error). Returns which stores changed.
+ */
+export async function disconnectTracker(
+  userId: string,
+  platform: string,
+): Promise<{ raw: boolean; prisma: boolean }> {
+  const results = { raw: false, prisma: false };
+
+  // 1) Legacy raw table.
+  try {
+    const res = await pool.query(
+      'DELETE FROM tracker_credentials WHERE "userId" = $1 AND platform = $2',
+      [userId, platform],
+    );
+    // rowCount 0 = nothing stored here, which still counts as "not present".
+    results.raw = (res.rowCount ?? 0) > 0;
+  } catch {
+    results.raw = false; // table missing — nothing to delete
+  }
+
+  // 2) Prisma model.
+  try {
+    const res = await prisma.trackerCredential.deleteMany({
+      where: { userId, platform },
+    });
+    results.prisma = res.count > 0;
+  } catch {
+    results.prisma = false; // model's table not provisioned
+  }
+
+  return results;
+}
+
+/**
  * Fetch a stored access token for one platform (raw first, Prisma fallback).
  * Returns null when nothing is stored or the database is unreachable.
  */
@@ -179,7 +216,7 @@ export async function getAccessToken(
 ): Promise<string | null> {
   try {
     const raw = await pool.query(
-      "SELECT access_token FROM tracker_credentials WHERE \"userId\" = $1 AND platform = $2 LIMIT 1",
+      'SELECT access_token FROM tracker_credentials WHERE "userId" = $1 AND platform = $2 LIMIT 1',
       [userId, platform],
     );
     if (raw.rows.length > 0 && raw.rows[0].access_token) {

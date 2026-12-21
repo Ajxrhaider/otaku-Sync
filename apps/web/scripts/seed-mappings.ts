@@ -80,7 +80,8 @@ async function main() {
       );
       const kitsu_id = idFromUrl(
         anime.sources.find(
-          (s) => s.includes("kitsu.io/anime/") || s.includes("kitsu.app/anime/"),
+          (s) =>
+            s.includes("kitsu.io/anime/") || s.includes("kitsu.app/anime/"),
         ) ?? "",
         "kitsu.io/anime/",
       );
@@ -145,7 +146,9 @@ async function main() {
       );
     }
 
-    console.log("🎉 All data loaded successfully! The core mapping index is warm.");
+    console.log(
+      "🎉 All data loaded successfully! The core mapping index is warm.",
+    );
   } catch (err) {
     console.error("❌ Seeder script failed catastrophically:", err);
     process.exitCode = 1;

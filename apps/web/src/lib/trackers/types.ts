@@ -1,8 +1,15 @@
 export interface TrackerProvider {
   platformName: string;
   getAuthorizationUrl(): string;
-  exchangeCodeForToken(code: string): Promise<{ accessToken: string; refreshToken?: string }>;
-  syncProgress(token: string, mappedId: number, progress: number, status: string): Promise<boolean>;
+  exchangeCodeForToken(
+    code: string,
+  ): Promise<{ accessToken: string; refreshToken?: string }>;
+  syncProgress(
+    token: string,
+    mappedId: number,
+    progress: number,
+    status: string,
+  ): Promise<boolean>;
   fetchUserLibrary(token: string): Promise<UserAnimeList>;
 }
 

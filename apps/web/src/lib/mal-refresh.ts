@@ -15,13 +15,17 @@ export async function getValidMalToken(userId: string): Promise<string | null> {
   // Add a 5-minute buffer window to handle unexpected execution delays.
   // expires_at is nullable in the schema: a missing timestamp is treated as
   // already expired so the token gets rotated instead of trusted forever.
-  const isExpired = new Date(Date.now() + 5 * 60 * 1000) >= new Date(credential.expires_at ?? 0);
+  const isExpired =
+    new Date(Date.now() + 5 * 60 * 1000) >=
+    new Date(credential.expires_at ?? 0);
 
   if (!isExpired) {
     return credential.access_token;
   }
 
-  console.log(`[Sync Engine] MAL Token expired for user ${userId}. Initiating automatic rotation...`);
+  console.log(
+    `[Sync Engine] MAL Token expired for user ${userId}. Initiating automatic rotation...`,
+  );
 
   try {
     const response = await fetch("https://myanimelist.net/v1/oauth2/token", {
@@ -38,7 +42,9 @@ export async function getValidMalToken(userId: string): Promise<string | null> {
     });
 
     if (!response.ok) {
-      throw new Error(`MAL token rotation rejected with status code: ${response.status}`);
+      throw new Error(
+        `MAL token rotation rejected with status code: ${response.status}`,
+      );
     }
 
     const data = await response.json();
@@ -59,7 +65,10 @@ export async function getValidMalToken(userId: string): Promise<string | null> {
 
     return updated.access_token;
   } catch (error) {
-    console.error(`[Sync Engine Fail] Automatic token rotation collapsed:`, error);
+    console.error(
+      `[Sync Engine Fail] Automatic token rotation collapsed:`,
+      error,
+    );
     return null;
   }
 }

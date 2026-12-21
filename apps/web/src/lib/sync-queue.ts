@@ -50,10 +50,7 @@ export function listResolved(userId: string): ResolvedProgress[] {
  * replaces the stored entry instead of piling up duplicates (mirrors how a
  * real offline queue re-flushes). Returns false when the queue is full.
  */
-export function enqueue(
-  userId: string,
-  mutation: ProgressMutation,
-): boolean {
+export function enqueue(userId: string, mutation: ProgressMutation): boolean {
   const queue = queueFor(userId);
   const existingIndex = queue.findIndex((m) => m.id === mutation.id);
   if (existingIndex >= 0) {

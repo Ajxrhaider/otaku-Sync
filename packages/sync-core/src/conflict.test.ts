@@ -1,10 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  compareMutations,
-  pickWinner,
-  resolveConflicts,
-} from "./conflict.ts";
+import { compareMutations, pickWinner, resolveConflicts } from "./conflict.ts";
 import type { ProgressMutation } from "./types.ts";
 
 function mutation(
@@ -22,8 +18,16 @@ function mutation(
 }
 
 test("later updatedAt wins regardless of input order", () => {
-  const early = mutation({ id: "a", updatedAt: "2026-12-01T10:00:00Z", set: { episode: 5 } });
-  const late = mutation({ id: "b", updatedAt: "2026-12-02T10:00:00Z", set: { episode: 6 } });
+  const early = mutation({
+    id: "a",
+    updatedAt: "2026-12-01T10:00:00Z",
+    set: { episode: 5 },
+  });
+  const late = mutation({
+    id: "b",
+    updatedAt: "2026-12-02T10:00:00Z",
+    set: { episode: 6 },
+  });
 
   assert.equal(pickWinner([early, late]).id, "b");
   assert.equal(pickWinner([late, early]).id, "b");
@@ -62,8 +66,16 @@ test("per-field merge: offline chapter on phone + later episode on desktop both 
 });
 
 test("per-field: same field keeps only the latest setter", () => {
-  const older = mutation({ id: "a", updatedAt: "2026-12-01T08:00:00Z", set: { status: "watching" } });
-  const newer = mutation({ id: "b", updatedAt: "2026-12-01T09:00:00Z", set: { status: "completed" } });
+  const older = mutation({
+    id: "a",
+    updatedAt: "2026-12-01T08:00:00Z",
+    set: { status: "watching" },
+  });
+  const newer = mutation({
+    id: "b",
+    updatedAt: "2026-12-01T09:00:00Z",
+    set: { status: "completed" },
+  });
 
   const [resolved] = resolveConflicts([older, newer]);
   assert.equal(resolved.values.status, "completed");
@@ -71,23 +83,52 @@ test("per-field: same field keeps only the latest setter", () => {
 });
 
 test("grouping is per platform+externalId+kind", () => {
-  const onAniList = mutation({ id: "a", platform: "anilist", externalId: "1", set: { episode: 3 } });
-  const onMal = mutation({ id: "b", platform: "myanimelist", externalId: "1", set: { episode: 9 } });
-  const manga = mutation({ id: "c", platform: "anilist", externalId: "1", kind: "manga", set: { chapter: 7 } });
+  const onAniList = mutation({
+    id: "a",
+    platform: "anilist",
+    externalId: "1",
+    set: { episode: 3 },
+  });
+  const onMal = mutation({
+    id: "b",
+    platform: "myanimelist",
+    externalId: "1",
+    set: { episode: 9 },
+  });
+  const manga = mutation({
+    id: "c",
+    platform: "anilist",
+    externalId: "1",
+    kind: "manga",
+    set: { chapter: 7 },
+  });
 
   const resolved = resolveConflicts([onAniList, onMal, manga]);
   assert.equal(resolved.length, 3);
-  assert.deepEqual(
-    resolved.map((r) => `${r.platform}/${r.kind}`).sort(),
-    ["anilist/anime", "anilist/manga", "myanimelist/anime"],
-  );
+  assert.deepEqual(resolved.map((r) => `${r.platform}/${r.kind}`).sort(), [
+    "anilist/anime",
+    "anilist/manga",
+    "myanimelist/anime",
+  ]);
 });
 
 test("input order never changes the resolved output", () => {
   const mutations = [
-    mutation({ id: "a", updatedAt: "2026-12-01T10:00:00Z", set: { episode: 1, status: "watching" } }),
-    mutation({ id: "b", updatedAt: "2026-12-01T11:00:00Z", set: { episode: 2 } }),
-    mutation({ id: "c", updatedAt: "2026-12-01T11:00:00Z", set: { status: "completed" } }),
+    mutation({
+      id: "a",
+      updatedAt: "2026-12-01T10:00:00Z",
+      set: { episode: 1, status: "watching" },
+    }),
+    mutation({
+      id: "b",
+      updatedAt: "2026-12-01T11:00:00Z",
+      set: { episode: 2 },
+    }),
+    mutation({
+      id: "c",
+      updatedAt: "2026-12-01T11:00:00Z",
+      set: { status: "completed" },
+    }),
   ];
   const forward = resolveConflicts(mutations);
   const backward = resolveConflicts([...mutations].reverse());
@@ -97,7 +138,9 @@ test("input order never changes the resolved output", () => {
 });
 
 test("invalid timestamps throw", () => {
-  assert.throws(() => pickWinner([mutation({ id: "x", updatedAt: "not-a-date" })]));
+  assert.throws(() =>
+    pickWinner([mutation({ id: "x", updatedAt: "not-a-date" })]),
+  );
   assert.throws(() =>
     resolveConflicts([mutation({ id: "x", updatedAt: "not-a-date" })]),
   );
@@ -108,8 +151,16 @@ test("pickWinner throws on empty input", () => {
 });
 
 test("mutations with an empty set contribute nothing", () => {
-  const empty = mutation({ id: "e", updatedAt: "2026-12-01T10:00:00Z", set: {} });
-  const real = mutation({ id: "r", updatedAt: "2026-12-01T09:00:00Z", set: { episode: 4 } });
+  const empty = mutation({
+    id: "e",
+    updatedAt: "2026-12-01T10:00:00Z",
+    set: {},
+  });
+  const real = mutation({
+    id: "r",
+    updatedAt: "2026-12-01T09:00:00Z",
+    set: { episode: 4 },
+  });
   const resolved = resolveConflicts([empty, real]);
   assert.equal(resolved.length, 1);
   assert.deepEqual(resolved[0].values, { episode: 4 });

@@ -15,9 +15,8 @@ export default function SyncActivityFeed({
 }: {
   initialActivities: SyncHistoryEntry[];
 }) {
-  const [activities, setActivities] = useState<SyncHistoryEntry[]>(
-    initialActivities,
-  );
+  const [activities, setActivities] =
+    useState<SyncHistoryEntry[]>(initialActivities);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

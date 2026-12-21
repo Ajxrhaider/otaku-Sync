@@ -15,9 +15,9 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-only-warn": "^1.2.1",
     "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-turbo": "^2.11.17",
-    "globals": "^16.5.0",
+    "globals": "^17.15.0",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.76.0"
   }

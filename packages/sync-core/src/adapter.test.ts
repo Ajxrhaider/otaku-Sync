@@ -36,7 +36,10 @@ test("registering the same platform twice throws", () => {
 
 test("fetching an unregistered platform throws a helpful error", () => {
   const reg = new AdapterRegistry();
-  assert.throws(() => reg.get("anime-oshi"), /No adapter registered for: anime-oshi/);
+  assert.throws(
+    () => reg.get("anime-oshi"),
+    /No adapter registered for: anime-oshi/,
+  );
 });
 
 test("the shared default registry exists and starts empty", () => {

@@ -10,8 +10,11 @@ import { prisma } from "@otaku-sync/db";
 
 export const dynamic = "force-dynamic"; // never cached by the router
 
-export async function GET() {
+export async function GET(request: Request) {
   const started = process.hrtime.bigint();
+
+  // Correlate with middleware-assigned X-Request-ID when present.
+  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
 
   // Probe the database with a trivial query; failures degrade the report
   // instead of throwing (the point of a health check is to answer, not to
@@ -31,10 +34,19 @@ export async function GET() {
       status: database === "up" ? "ok" : "degraded",
       service: "otaku-sync-web",
       database,
+      requestId,
       latencyMs: Math.round(latencyMs * 10) / 10,
       uptimeSec: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     },
-    { status: 200, headers: { "Cache-Control": "no-store" } },
+    {
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(request.headers.get("x-request-id")
+          ? { "x-request-id": request.headers.get("x-request-id")! }
+          : {}),
+      },
+    },
   );
 }
