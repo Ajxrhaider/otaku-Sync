@@ -2,6 +2,8 @@
 //
 // Account settings — server component. Sections:
 //   Account        — profile basics from the session (avatar, name, email)
+//                    + the account's REAL sign-in methods (lib/sign-in-
+//                    methods.ts; synthetic provider emails are hidden)
 //   Linked trackers— live connection list with working Test + Disconnect
 //                    buttons (POST /api/credentials/test verifies the stored
 //                    token; DELETE /api/credentials unlinks, then refresh)
@@ -17,6 +19,10 @@ import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
+import {
+  describeSignInMethods,
+  getSignInProviders,
+} from "@/lib/sign-in-methods";
 import { APP_VERSION } from "@/lib/version";
 import { SETUP_STATUS } from "@/lib/setup-status";
 import { DisconnectButton } from "./disconnect-button";
@@ -34,11 +40,28 @@ export default async function SettingsPage() {
     redirect("/");
   }
 
-  const trackers = await getConnectedTrackers(session.user.id);
+  // Trackers (for the Linked list) + providers (for the Account line) in
+  // one round trip — both soft-fail to empty on an unreachable database.
+  const [trackers, providers] = await Promise.all([
+    getConnectedTrackers(session.user.id),
+    getSignInProviders(session.user.id),
+  ]);
   const trackerNames: Record<string, string> = {
     anilist: "AniList",
     myanimelist: "MyAnimeList",
   };
+
+  // The line under the display name: real sign-in methods from storage
+  // (never the old hardcoded "Signed in via Google" — AniList/MAL
+  // sign-ins exist since A0.0.13). null → the line is hidden.
+  const signInLine = describeSignInMethods(providers);
+
+  // Synthetic provider placeholders (`anilist-123@users.otaku-sync.local`)
+  // are NOT mailboxes — show the honest fallback instead of an address no
+  // one can receive mail at.
+  const rawEmail = session.user?.email ?? null;
+  const email =
+    rawEmail && !rawEmail.endsWith("@users.otaku-sync.local") ? rawEmail : null;
 
   return (
     <div
@@ -90,9 +113,11 @@ export default async function SettingsPage() {
                 {session.user?.name ?? "Unnamed user"}
               </p>
               <p className="text-sm text-gray-400 truncate">
-                {session.user?.email ?? "No email on file"}
+                {email ?? "No email on file"}
               </p>
-              <p className="text-xs text-gray-500 mt-1">Signed in via Google</p>
+              {signInLine && (
+                <p className="text-xs text-gray-500 mt-1">{signInLine}</p>
+              )}
             </div>
           </div>
         </section>

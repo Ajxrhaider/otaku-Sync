@@ -166,9 +166,17 @@ export default async function Home({
               </button>
               <p className="text-xs leading-relaxed bg-amber-950/50 border border-amber-900 text-amber-300 rounded-lg px-3 py-2 text-left">
                 No sign-in method is configured yet — this is expected on a
-                fresh clone. Follow the &quot;Get your API keys&quot; guide in
-                the docs, then add AniList (easiest), MyAnimeList, or Google
-                keys to <code className="font-mono">.env.local</code> and
+                fresh clone. Follow the{" "}
+                <a
+                  href="https://github.com/Ajxrhaider/otaku-Sync#get-your-api-keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold underline decoration-amber-600 underline-offset-2 hover:text-amber-100"
+                >
+                  Get your API keys
+                </a>{" "}
+                guide in the docs, then add AniList (easiest), MyAnimeList, or
+                Google keys to <code className="font-mono">.env.local</code> and
                 restart the dev server.
               </p>
             </>

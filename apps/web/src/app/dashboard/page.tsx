@@ -132,7 +132,9 @@ export default async function DashboardPage({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          {/* flex-wrap: on narrow phones the four controls wrap to a
+              second row instead of overflowing the viewport (320px) */}
+          <div className="flex flex-wrap items-center justify-end gap-3">
             {/* Sign-out: server action posted via a plain form */}
             <form action={handleSignOut}>
               <button
