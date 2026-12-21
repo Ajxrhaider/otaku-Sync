@@ -28,7 +28,9 @@ pnpm dev                                       # web :3000, docs :3001
 ## Commands
 
 ```sh
-pnpm dev            # turbo run dev
+pnpm dev            # web :3000 + docs :3001 (stable core — extension excluded)
+pnpm dev:ext        # browser-extension watcher only (Plasmo)
+pnpm dev:all        # everything, including the extension watcher
 pnpm build          # production build (runs ^db:generate first)
 pnpm check-types    # tsc across every workspace
 pnpm test           # node:test suites (sync-core: 23 specs)
@@ -46,13 +48,13 @@ Register on these sites, then paste the values into
 `apps/web/.env.local` (local) **and** Vercel → Project → Settings →
 Environment Variables (production). Nothing else stores secrets.
 
-| #   | Service                   | Where to register                                                                           | What to create                                                                                              | Values you get → env keys                                                                              |
-| --- | ------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 1   | **Google** (sign-in)      | <https://console.cloud.google.com> → APIs & Services → Credentials                          | OAuth client ID → **Web application**; Authorized redirect URI: `https://<origin>/api/auth/callback/google` | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`                                                                 |
-| 2   | **Postgres** (your data)  | <https://supabase.com> → New project → Settings → Database (or <https://console.neon.tech>) | A database; copy the **Connection URI**                                                                     | `DATABASE_URL`                                                                                         |
-| 3   | **AniList** (tracker)     | <https://anilist.co/api/v2/apps>                                                            | An application; redirect URL: `https://<origin>/api/connect/anilist/callback`                               | `ANILIST_CLIENT_ID`, `ANILIST_CLIENT_SECRET`                                                           |
-| 4   | **MyAnimeList** (tracker) | <https://myanimelist.net/apiconfig>                                                         | A new OAuth client; redirect URL: `https://<origin>/api/connect/myanimelist/callback`                       | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI` (same URL)                                    |
-| 5   | **Vercel** (hosting)      | <https://vercel.com> → New Project → import this repo                                       | Two projects: root `apps/web`, root `apps/docs`                                                             | Paste ALL keys above + `AUTH_SECRET` + `NEXT_PUBLIC_APP_URL`/`AUTH_URL` = `https://osw.hizakilabs.com` |
+| #   | Service                   | Where to register                                                                                                              | What to create                                                                                              | Values you get → env keys                                                                              |
+| --- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | **Google** (sign-in)      | <https://console.cloud.google.com> → APIs & Services → Credentials                                                             | OAuth client ID → **Web application**; Authorized redirect URI: `https://<origin>/api/auth/callback/google` | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`                                                                 |
+| 2   | **Postgres** (your data)  | <https://console.neon.tech> → Connection Details → pooled URI (or Supabase: project → Connect → Connection string)             | A database; copy the **Connection URI**                                                                     | `DATABASE_URL`                                                                                         |
+| 3   | **AniList** (tracker)     | <https://anilist.co/settings/developer> → “Create New Application” (the old `/api/v2/apps` URL 404s; one redirect URL per app) | An application; redirect URL: `https://<origin>/api/connect/anilist/callback`                               | `ANILIST_CLIENT_ID`, `ANILIST_CLIENT_SECRET`                                                           |
+| 4   | **MyAnimeList** (tracker) | <https://myanimelist.net/apiconfig>                                                                                            | A new OAuth client; redirect URL: `https://<origin>/api/connect/myanimelist/callback`                       | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI` (same URL)                                    |
+| 5   | **Vercel** (hosting)      | <https://vercel.com> → New Project → import this repo                                                                          | Two projects: root `apps/web`, root `apps/docs`                                                             | Paste ALL keys above + `AUTH_SECRET` + `NEXT_PUBLIC_APP_URL`/`AUTH_URL` = `https://osw.hizakilabs.com` |
 
 Where `<origin>` is `http://localhost:3000` locally and
 `https://osw.hizakilabs.com` in production. Generate the session secret
@@ -146,6 +148,14 @@ needed at build time).
 
 **`MissingSecret` / redirect loops** — set `AUTH_SECRET`
 (`openssl rand -base64 32`) in `apps/web/.env.local`, then restart.
+(Local dev runs without it via a dev-only fallback; production always
+requires the real value.)
+
+**`The datasource.url property is required in your Prisma config
+file`** — `DATABASE_URL` is unset (or empty) when `prisma db push` runs.
+The `push` script now guards this with `scripts/require-db-url.mjs` and
+prints exactly where to paste the value (`.env.local` → Neon/Supabase
+connection string); `pnpm preflight` lists it too.
 
 ## Methodologies
 
