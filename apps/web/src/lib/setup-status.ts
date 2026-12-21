@@ -6,6 +6,11 @@
 // Consumed by app/settings/page.tsx (Setup status section) and
 // app/status/page.tsx — keeping it here guarantees the two views can
 // never disagree about what is configured.
+//
+// AniList/MAL rows say "sign-in + connect" because those keys do DOUBLE
+// duty: they power the tracker-connect flow AND the landing page's
+// "Continue with AniList / MyAnimeList" sign-in buttons (a deployment
+// with no Google keys can still fully sign in — see lib/oauth-signin.ts).
 export type SetupRow = {
   /** Human-readable label shown in the checklist UI. */
   label: string;
@@ -19,13 +24,13 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ok: Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET),
   },
   {
-    label: "AniList connect",
+    label: "AniList sign-in + connect",
     ok: Boolean(
       process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
     ),
   },
   {
-    label: "MyAnimeList connect",
+    label: "MyAnimeList sign-in + connect",
     ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
   },
   { label: "Database", ok: Boolean(process.env.DATABASE_URL) },
