@@ -93,6 +93,10 @@ const CREDENTIAL_KEYS = [
   "KITSU_CLIENT_SECRET",
   "SIMKL_CLIENT_ID",
   "SIMKL_CLIENT_SECRET",
+  // Shikimori confidential client (its redirect URI ships with a
+  // template default, so only the two secret halves can be "empty").
+  "SHIKIMORI_CLIENT_ID",
+  "SHIKIMORI_CLIENT_SECRET",
   "AUTH_SECRET",
 ] as const;
 

@@ -83,6 +83,11 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
     purpose:
       "Simkl OAuth V2 connect (PKCE S256; register at simkl.com/settings/developer, redirect URI exact-match)",
   },
+  {
+    key: "SHIKIMORI_CLIENT_ID / SHIKIMORI_CLIENT_SECRET / SHIKIMORI_REDIRECT_URI",
+    purpose:
+      "Shikimori OAuth2 connect — confidential client on shikimori.io (register at shikimori.io/oauth/applications, scope user_rates, mandatory User-Agent, ~1-day tokens auto-rotated)",
+  },
 ];
 
 const ROUTES: Array<{ route: string; purpose: string }> = [
@@ -143,6 +148,11 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
   {
     route: "GET /api/connect/simkl[/callback]",
     purpose: "Simkl OAuth V2 start / exchange (PKCE S256 + refresh pair)",
+  },
+  {
+    route: "GET /api/connect/shikimori[/callback]",
+    purpose:
+      "Shikimori OAuth2 start / exchange (confidential client + PKCE S256, refresh rotation)",
   },
 ];
 
@@ -445,6 +455,24 @@ export default function Home() {
                 <code>SIMKL_CLIENT_ID</code> + <code>SIMKL_CLIENT_SECRET</code>{" "}
                 + <code>SIMKL_REDIRECT_URI</code> (same URL; PKCE S256 — V1
                 client ids cannot be upgraded)
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>Shikimori</strong> (sign-in + tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                shikimori.io/oauth/applications → new application (free;
+                confidential client; <code>shikimori.io</code> is the canonical
+                host)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                Redirect must match byte-for-byte{" "}
+                <code>{"{origin}/api/connect/shikimori/callback"}</code> →{" "}
+                <code>SHIKIMORI_CLIENT_ID</code> +{" "}
+                <code>SHIKIMORI_CLIENT_SECRET</code> +{" "}
+                <code>SHIKIMORI_REDIRECT_URI</code> (same URL; scope{" "}
+                <code>user_rates</code>, ~1-day tokens rotate automatically)
               </td>
             </tr>
             <tr>

@@ -1,11 +1,13 @@
 // apps/web/src/app/api/credentials/test/route.ts
 //
 // POST /api/credentials/test — "Test connection" for one linked tracker.
-// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" }.
+// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
 // to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
-// Simkl `users/settings`), so a revoked or expired
+// Simkl `users/settings`, Shikimori `/api/users/whoami` — the last one
+// rotates the ~1-day token through lib/shikimori-refresh.ts first), so a
+// revoked or expired
 // token is surfaced in Settings instead of failing silently on the next
 // sync. Never echoes the token or raw provider payloads — only
 // { ok, username } or a generic error. Rate-limited 10/min/user; provider
@@ -16,7 +18,13 @@ import { getAccessToken } from "@/lib/trackers";
 import { rateLimit } from "@/lib/rate-limit";
 
 // Same allowlist as DELETE /api/credentials — only wired flows exist.
-const ALLOWED_PLATFORMS = new Set(["anilist", "myanimelist", "kitsu", "simkl"]);
+const ALLOWED_PLATFORMS = new Set([
+  "anilist",
+  "myanimelist",
+  "kitsu",
+  "simkl",
+  "shikimori",
+]);
 
 // Provider fetch timeout (AbortSignal.timeout is Node 18+).
 const PROVIDER_TIMEOUT_MS = 8_000;
@@ -74,6 +82,32 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Provider "who am I" probes ────────────────────────────────
+    if (platform === "shikimori") {
+      // Read-through refresh FIRST (access tokens last ~1 day — a raw
+      // probe would 502 on every account older than a day), then the
+      // same whoami helper the connect route uses, with the mandatory
+      // User-Agent header (see lib/shikimori.ts).
+      const { getValidShikimoriToken } =
+        await import("@/lib/shikimori-refresh");
+      const { fetchShikimoriSelf } = await import("@/lib/shikimori");
+      const freshToken = await getValidShikimoriToken(session.user.id);
+      if (!freshToken) {
+        return NextResponse.json(
+          { ok: false, error: "Shikimori connection not active." },
+          { status: 404 },
+        );
+      }
+      try {
+        const identity = await fetchShikimoriSelf(freshToken);
+        return NextResponse.json({ ok: true, username: identity.name });
+      } catch {
+        return NextResponse.json(
+          { ok: false, error: "Shikimori rejected the stored token." },
+          { status: 502 },
+        );
+      }
+    }
+
     if (platform === "simkl") {
       // Same helper the connect route uses, so a token that connects
       // also tests green (and vice versa).

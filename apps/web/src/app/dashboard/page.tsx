@@ -21,7 +21,7 @@ import { KitsuConnectForm } from "@/components/kitsu-connect-form";
 // The trackers whose connect flows are fully wired in this repo.
 // Kitsu posts credentials (no browser authorization exists for it —
 // see lib/kitsu.ts), so its card renders the form instead of an <a>.
-// (Simkl/etc. land with their adapters — see packages/sync-core.)
+// Every OAuth platform (AniList, MAL, Simkl, Shikimori) renders an <a>.
 const TRACKERS = [
   {
     platform: "anilist",
@@ -51,6 +51,13 @@ const TRACKERS = [
     initials: "SK",
     accent: "bg-emerald-600",
     connectHref: "/api/connect/simkl",
+  },
+  {
+    platform: "shikimori",
+    name: "Shikimori",
+    initials: "SH",
+    accent: "bg-purple-600",
+    connectHref: "/api/connect/shikimori",
   },
 ] as const;
 

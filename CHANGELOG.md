@@ -8,6 +8,45 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.21] — 2026-12-21
+
+### Added
+
+- **Shikimori integration (sign-in + tracker connect)** — the fifth
+  platform, following the AniList/MAL/Simkl dual-purpose contract
+  exactly: one route serves both "connect this tracker" and "sign in
+  with Shikimori" (the latter provisions the session and auto-links the
+  credential).
+  - `lib/shikimori.ts` — OAuth2 **confidential client** on the
+    canonical **shikimori.io** host (both `shikimori.io` and
+    `shikimori.one` serve the same official guide; every endpoint URL
+    in it uses `.io`): authorize `GET /oauth/authorize` with
+    `scope=user_rates` + PKCE S256, token `POST /oauth/token` with
+    `client_id` + `client_secret` + `code_verifier`, identity
+    `GET /api/users/whoami`. **Every request carries the mandatory
+    `User-Agent: otaku-sync/1.0`** — Shikimori bans IPs that send
+    default or missing UAs.
+  - `lib/shikimori-refresh.ts` — read-through accessor mirroring
+    `mal-refresh.ts`/`simkl-refresh.ts`: access tokens live **~1 day**
+    (`expires_in` 86400), so the refresh pair is rotated with a
+    5-minute expiry buffer (a confidential client that gets no answer
+    may retry the same refresh within 30 s and receive the same pair
+    back, per the official guide).
+  - `api/connect/shikimori` + `/callback` — mirrors the Simkl flow:
+    15 starts/min and 30 callbacks/min per IP, state + PKCE cookies,
+    state/verifier validated before cookie delete (booleans only),
+    dual-purpose contract (signed-out → provision session + auto-link
+    via `shikimori-<id>@users.otaku-sync.local`; signed-in → link
+    only).
+  - Wired through: gated landing button (`shikimoriOn` counts toward
+    `methodCount`), dashboard card, `ALLOWED_PLATFORMS` on credentials
+    DELETE + Test connection (whoami probe that rotates the token
+    first), setup checklist row, env-scan keys, doctor
+    optional/half-pair/empty lists, `providers.shikimori` on
+    `/api/health`, Settings provider label/order, `next.config.ts`
+    credential keys, both `.env.example`, README setup row 7, docs key
+    - route + registration tables, feature-audit rows.
+
 ## [0.0.20] — 2026-12-21
 
 ### Added
