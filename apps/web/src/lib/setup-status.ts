@@ -14,6 +14,11 @@
 // The Session-secret row reflects AUTH_SECRET presence (trimmed): in dev
 // an empty value runs on auth.ts's local fallback (still worth setting),
 // in production preflight blocks the deploy without a real one.
+// The Google row goes through lib/google-keys.ts (both halves required,
+// AUTH_GOOGLE_* preferred, GOOGLE_* aliases accepted) so it can never
+// disagree with what auth.ts actually registers.
+import { getGoogleCredentials } from "@/lib/google-keys";
+
 export type SetupRow = {
   /** Human-readable label shown in the checklist UI. */
   label: string;
@@ -24,7 +29,7 @@ export type SetupRow = {
 export const SETUP_STATUS: readonly SetupRow[] = [
   {
     label: "Google sign-in",
-    ok: Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET),
+    ok: Boolean(getGoogleCredentials()),
   },
   {
     label: "AniList sign-in + connect",
