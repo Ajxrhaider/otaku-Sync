@@ -166,6 +166,10 @@ if (!skipEnv) {
       ["MAL_CLIENT_ID", "MyAnimeList connect flow"],
       ["MAL_CLIENT_SECRET", "MyAnimeList connect flow"],
       ["MAL_REDIRECT_URI", "MyAnimeList connect flow"],
+      // Kitsu needs NO keys (password grant — lib/kitsu.ts); the pair is
+      // only honored when a deployment somehow has its own registration.
+      ["KITSU_CLIENT_ID", "optional Kitsu app registration"],
+      ["KITSU_CLIENT_SECRET", "optional Kitsu app registration"],
     ];
 
     for (const [key, why] of required) {
@@ -238,6 +242,8 @@ if (!skipEnv) {
       ["MyAnimeList", "MAL_CLIENT_ID", "MAL_CLIENT_SECRET"],
       ["Google", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
       ["Google (alias)", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+      // Optional pair — half-set still means a mistake worth flagging.
+      ["Kitsu (optional)", "KITSU_CLIENT_ID", "KITSU_CLIENT_SECRET"],
     ];
     for (const [label, idKey, secretKey] of halves) {
       const idSet = Boolean(env[idKey]);
@@ -281,6 +287,8 @@ if (!skipEnv) {
           "AUTH_GOOGLE_SECRET",
           "GOOGLE_CLIENT_ID",
           "GOOGLE_CLIENT_SECRET",
+          "KITSU_CLIENT_ID",
+          "KITSU_CLIENT_SECRET",
           "AUTH_SECRET",
           "DATABASE_URL",
         ].includes(key) &&
