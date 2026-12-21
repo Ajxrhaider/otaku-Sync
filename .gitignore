@@ -48,3 +48,7 @@ yarn-error.log*
 2026-*-otaku-sync-prisma.md
 # Next.js auto-generated agent rules (regenerated on every dev/build)
 apps/docs/AGENTS.md
+
+# Workspace copies of the Dropbox chat archive (uploaded via the connector,
+# never committed — same rule as the gitignored live log above)
+dropbox/

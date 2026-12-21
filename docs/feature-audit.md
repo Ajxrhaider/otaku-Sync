@@ -121,3 +121,8 @@ behind it. Update this file in the same PR that changes an area's status.
 | Shikimori in setup matrix / env-scan / preflight / health     | ✅ live            | setup-status SHIKIMORI_* row, env-scan keys, doctor optional + half-pair + empty lists, providers.shikimori       |
 | Shikimori documented (env templates, README, docs)            | ✅ live            | both .env.example blocks, README setup row 7, docs keys + ROUTES + registration table                             |
 | Shikimori settings label + landing/dashboard buttons          | ✅ live            | sign-in-methods PROVIDER_ORDER/LABELS, purple landing button + dashboard card (initials SH)                       |
+| MangaUpdates sign-in + connect (session JWT, no OAuth)        | ✅ live            | lib/mangaupdates.ts + POST /api/connect/mangaupdates; PUT /account/login → context.session_token; dual flow       |
+| MangaUpdates credential form (landing + dashboard)            | ✅ live            | components/mangaupdates-connect-form.tsx — plain form POST, no JS required, single-session disclosure             |
+| MangaUpdates allowlisted on credentials DELETE + Test         | ✅ fixed           | ALLOWED_PLATFORMS + /account/profile probe in api/credentials{,/test}                                             |
+| MangaUpdates in setup matrix / health / settings labels       | ✅ live            | setup-status always-ready row, providers.mangaupdates=true, PROVIDER_ORDER/LABELS                                 |
+| MangaUpdates documented (env notes, README, docs)             | ✅ live            | both .env.example comment blocks, README setup row 8 (Vercel→9), docs key + route + registration rows             |

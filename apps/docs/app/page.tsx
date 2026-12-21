@@ -88,6 +88,11 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
     purpose:
       "Shikimori OAuth2 connect — confidential client on shikimori.io (register at shikimori.io/oauth/applications, scope user_rates, mandatory User-Agent, ~1-day tokens auto-rotated)",
   },
+  {
+    key: "MangaUpdates — none needed",
+    purpose:
+      "MU has no OAuth client registration; the form exchanges username+password server-side for a session JWT (PUT /v1/account/login; password never stored; shares the member's website session)",
+  },
 ];
 
 const ROUTES: Array<{ route: string; purpose: string }> = [
@@ -153,6 +158,11 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
     route: "GET /api/connect/shikimori[/callback]",
     purpose:
       "Shikimori OAuth2 start / exchange (confidential client + PKCE S256, refresh rotation)",
+  },
+  {
+    route: "POST /api/connect/mangaupdates",
+    purpose:
+      "MangaUpdates credential exchange (session JWT, dual-purpose, no OAuth client)",
   },
 ];
 
@@ -473,6 +483,22 @@ export default function Home() {
                 <code>SHIKIMORI_CLIENT_SECRET</code> +{" "}
                 <code>SHIKIMORI_REDIRECT_URI</code> (same URL; scope{" "}
                 <code>user_rates</code>, ~1-day tokens rotate automatically)
+              </td>
+            </tr>
+            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <td style={{ padding: ".5rem 0" }}>
+                <strong>MangaUpdates</strong> (sign-in + tracker)
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                <strong>Nothing to register</strong> — the MU API has no OAuth
+                client; you need an ordinary MangaUpdates member account
+              </td>
+              <td style={{ padding: ".5rem 0", color: "#374151" }}>
+                No keys — the form posts username+password to{" "}
+                <code>/api/connect/mangaupdates</code>, the server mints the
+                session JWT (password discarded). Caveat: the token shares your
+                MU website session — signing out there disconnects this app
+                (reconnect to fix)
               </td>
             </tr>
             <tr>

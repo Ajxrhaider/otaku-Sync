@@ -12,7 +12,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 // Platforms this deployment knows how to unlink (the connect flows that
 // are fully wired — four OAuth redirects (AniList, MAL, Simkl, Shikimori)
-// + Kitsu's credential exchange).
+// + Kitsu's and MangaUpdates' credential exchanges).
 // Anything else is rejected before touching storage.
 const ALLOWED_PLATFORMS = new Set([
   "anilist",
@@ -20,6 +20,7 @@ const ALLOWED_PLATFORMS = new Set([
   "kitsu",
   "simkl",
   "shikimori",
+  "mangaupdates",
 ]);
 
 export async function GET() {

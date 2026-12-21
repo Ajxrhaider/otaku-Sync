@@ -17,11 +17,13 @@ import { TestSyncButton } from "./test-button";
 import { QueuePlayground } from "./components/QueuePlayground";
 import SyncActivityFeed from "@/components/SyncActivityFeed";
 import { KitsuConnectForm } from "@/components/kitsu-connect-form";
+import { MangaupdatesConnectForm } from "@/components/mangaupdates-connect-form";
 
 // The trackers whose connect flows are fully wired in this repo.
-// Kitsu posts credentials (no browser authorization exists for it —
-// see lib/kitsu.ts), so its card renders the form instead of an <a>.
-// Every OAuth platform (AniList, MAL, Simkl, Shikimori) renders an <a>.
+// Kitsu and MangaUpdates post credentials (no browser authorization
+// exists for either — see lib/kitsu.ts / lib/mangaupdates.ts), so their
+// cards render the form instead of an <a>. Every OAuth platform
+// (AniList, MAL, Simkl, Shikimori) renders an <a>.
 const TRACKERS = [
   {
     platform: "anilist",
@@ -58,6 +60,14 @@ const TRACKERS = [
     initials: "SH",
     accent: "bg-purple-600",
     connectHref: "/api/connect/shikimori",
+  },
+  {
+    platform: "mangaupdates",
+    name: "MangaUpdates",
+    initials: "MU",
+    accent: "bg-orange-600",
+    // Posted to by the inline credential form (no redirect flow exists).
+    connectHref: "/api/connect/mangaupdates",
   },
 ] as const;
 
@@ -327,6 +337,10 @@ export default async function DashboardPage({
                     // Kitsu has no redirect flow — the card opens the
                     // credential form instead of an <a> (lib/kitsu.ts).
                     <KitsuConnectForm variant="dashboard" />
+                  ) : tracker.platform === "mangaupdates" ? (
+                    // Same credential-form contract as Kitsu — MangaUpdates
+                    // has no consent flow either (lib/mangaupdates.ts).
+                    <MangaupdatesConnectForm variant="dashboard" />
                   ) : (
                     // Plain <a> on purpose: these routes redirect to external
                     // OAuth providers, so they must leave the Next router
