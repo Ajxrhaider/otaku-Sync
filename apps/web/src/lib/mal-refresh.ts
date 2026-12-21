@@ -1,3 +1,11 @@
+// apps/web/src/lib/mal-refresh.ts
+//
+// Read-through accessor for a user's MyAnimeList OAuth token: returns the
+// stored access_token when still valid (5-minute expiry buffer), and —
+// when expired — performs the refresh-token rotation against MAL's token
+// endpoint, persists the rotated pair, and returns the new access token.
+// Any failure (no credential, rejected refresh, network) yields null so
+// callers treat it as "re-connect required" instead of guessing.
 import { prisma } from "@otaku-sync/db";
 
 export async function getValidMalToken(userId: string): Promise<string | null> {

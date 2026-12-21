@@ -1,3 +1,10 @@
+// apps/web/src/app/api/connect/myanimelist/route.ts
+//
+// MyAnimeList OAuth initiation: rate-limits starts per IP, validates the
+// MAL_* config, then mints the state (CSRF) + PKCE verifier/challenge
+// pair, stores both as cookies, and redirects to MAL's consent screen.
+// The callback route verifies state + verifier before exchanging the
+// code — see api/connect/myanimelist/callback/route.ts.
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
