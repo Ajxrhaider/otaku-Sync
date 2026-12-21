@@ -29,6 +29,8 @@ const spaceGrotesk = localFont({
 });
 
 // Page metadata shown by search engines, browsers, and link previews.
+// Open Graph / Twitter cards make shared links (GitHub, Discord, chat
+// apps) render a proper preview instead of a bare URL.
 export const metadata: Metadata = {
   title: {
     default: "Otaku Sync — Unify your anime & manga tracking",
@@ -37,6 +39,19 @@ export const metadata: Metadata = {
   description:
     "Synchronize anime watching and manga reading progress across ten tracking platforms — online and offline — from one dashboard.",
   applicationName: "Otaku Sync",
+  openGraph: {
+    title: "Otaku Sync — Unify your anime & manga tracking",
+    description:
+      "One dashboard for every tracker: AniList, MyAnimeList, Kitsu, Simkl, Shikimori and more — online and offline.",
+    siteName: "Otaku Sync",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "Otaku Sync — Unify your anime & manga tracking",
+    description:
+      "One dashboard for every tracker: AniList, MyAnimeList, Kitsu, Simkl, Shikimori and more.",
+  },
 };
 
 // Viewport-level settings: dark UI color scheme + theme color for mobile
@@ -59,6 +74,15 @@ export default function RootLayout({
         className={`min-h-full flex flex-col font-sans antialiased ${inter.variable} ${spaceGrotesk.variable}`}
         suppressHydrationWarning
       >
+        {/* Skip-to-content: first tab stop on every page, invisible until
+            focused — keyboard/screen-reader users jump straight past the
+            chrome to #main (each page's root element carries that id). */}
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:top-2 focus:left-2 focus:bg-indigo-600 focus:text-white focus:font-semibold focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-lg"
+        >
+          Skip to content
+        </a>
         {children}
       </body>
     </html>

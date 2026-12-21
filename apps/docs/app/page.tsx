@@ -19,7 +19,15 @@ const COMMANDS: Array<{ cmd: string; what: string }> = [
     cmd: "pnpm db:generate",
     what: "Regenerate the Prisma 7 client (auto-runs inside dev/build)",
   },
-  { cmd: "pnpm dev", what: "Run all apps (web on :3000, docs on :3001)" },
+  {
+    cmd: "pnpm dev",
+    what: "Web on :3000 + docs on :3001 (extension excluded — see dev:ext)",
+  },
+  { cmd: "pnpm dev:ext", what: "Browser-extension watcher only (Plasmo)" },
+  {
+    cmd: "pnpm dev:all",
+    what: "Every dev task, including the extension watcher",
+  },
   {
     cmd: "pnpm check-types",
     what: "Type-check every workspace with TypeScript",
@@ -75,6 +83,10 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
   {
     route: "GET /dashboard",
     purpose: "Linked trackers, developer tools, sync audit feed",
+  },
+  {
+    route: "GET /status",
+    purpose: "Public system status page (badge, uptime, setup matrix)",
   },
   {
     route: "GET /api/health",
@@ -356,8 +368,9 @@ export default function Home() {
                 <strong>Postgres</strong> (your data)
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
-                supabase.com → New project → Settings → Database (or
-                console.neon.tech)
+                console.neon.tech → Connection Details → pooled URI
+                (recommended) — or Supabase: project → Connect → Connection
+                string
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
                 Copy the <strong>Connection URI</strong> →{" "}
@@ -370,7 +383,9 @@ export default function Home() {
                 <strong>AniList</strong> (tracker)
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
-                anilist.co/api/v2/apps
+                anilist.co/settings/developer → “Create New Application” (old
+                /api/v2/apps URL 404s; one redirect URL per app — add a second
+                app when deploying)
               </td>
               <td style={{ padding: ".5rem 0", color: "#374151" }}>
                 Create an application; redirect{" "}

@@ -115,7 +115,11 @@ export default async function DashboardPage({
       : null;
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8">
+    <div
+      id="main"
+      tabIndex={-1}
+      className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8 outline-none"
+    >
       <div className="max-w-4xl mx-auto">
         {/* ── Header ─────────────────────────────────────────────── */}
         <header className="flex flex-wrap justify-between items-center gap-4 border-b border-gray-800 pb-6 mb-6 sm:mb-8">
@@ -149,6 +153,14 @@ export default async function DashboardPage({
                 className="w-12 h-12 rounded-full border border-gray-700 shadow-sm bg-gray-900"
               />
             )}
+
+            {/* Status — public health page; internal route → Next Link */}
+            <Link
+              href="/status"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Status
+            </Link>
 
             {/* Settings shortcut — internal route, Next Link is correct */}
             <Link

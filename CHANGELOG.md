@@ -8,6 +8,48 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.12] — 2026-12-21
+
+### Added
+
+- **Public `/status` page**: live Operational/Degraded badge (real DB
+  probe), version, uptime, database latency, and the provider-config
+  matrix — linked from the landing footer, dashboard header, and
+  Settings → App. `GET /api/health` now also reports `providers`
+  (booleans) for external monitors.
+- **Sync Audit Trail tools**: per-platform filter chips (All / AniList /
+  MyAnimeList) and an **Export CSV** button that downloads the visible
+  rows client-side (RFC-4180 quoting, dated filename).
+- **Skip-to-content link** on every page (`#main` target) plus Open
+  Graph / Twitter card metadata for shared-link previews.
+- **CI smoke job**: `.github/workflows/ci.yml` boots the dev server and
+  runs the 13-check HTTP smoke suite on every PR/push to main.
+- `pnpm dev:ext` (extension only) and `pnpm dev:all` (everything) —
+  root `pnpm dev` now runs just web + docs.
+
+### Fixed
+
+- **`prisma db push` guidance**: new `scripts/require-db-url.mjs` guard
+  runs before the CLI and prints where to obtain/paste `DATABASE_URL`
+  (Neon / Supabase paths included) instead of Prisma's cryptic
+  "datasource.url property is required" error.
+- **`web#check-types` race (TS6053)**: check-types now runs
+  `next typegen` before `tsc --noEmit`, regenerating the `.next/dev/types`
+  files a concurrent `next build`/`dev` may have wiped.
+- **Dev server resilience**: a crash in the Plasmo extension watcher
+  ("corrupted size vs. prev_size" / registry timeouts) no longer takes
+  web + docs down with it — `pnpm dev` is filtered to those two.
+- **MissingSecret on fresh clones**: local dev falls back to a fixed
+  session secret (production still requires `AUTH_SECRET`); the Google
+  provider is only registered when its keys exist, and the landing
+  button renders disabled with a setup hint instead of 500ing.
+- **AniList registration URL**: docs/README/`.env.example` now point at
+  `https://anilist.co/settings/developer` (the old `/api/v2/apps` path
+  404s) and note AniList's one-redirect-URL-per-application rule.
+- **Supabase connection-string path**: setup docs follow the current
+  dashboard (Project → Connect → Connection string), with Neon as the
+  recommended option.
+
 ## [0.0.11] — 2026-12-21
 
 ### Added

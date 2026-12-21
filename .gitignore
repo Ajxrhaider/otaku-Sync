@@ -43,3 +43,8 @@ yarn-error.log*
 .env*
 # env templates are committed (e.g. apps/web/.env.example)
 !.env.example
+
+# Session-memory log (Agent Memory artifact — workspace-local, never shipped)
+2026-*-otaku-sync-prisma.md
+# Next.js auto-generated agent rules (regenerated on every dev/build)
+apps/docs/AGENTS.md

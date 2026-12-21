@@ -1,0 +1,230 @@
+// apps/web/src/app/status/page.tsx
+//
+// Public system-status page — the human-readable companion to
+// GET /api/health. No session required (uptime monitors, curious users,
+// and the operator mid-setup all land here). Renders:
+//   • overall badge      — Operational (database reachable) / Degraded
+//   • service cards      — version, uptime, database latency
+//   • setup matrix       — which provider keys this deployment has
+//                          (shared booleans from lib/setup-status.ts)
+//   • raw JSON link      — /api/health for machines
+// Everything is computed at request time; no caching so the badge is
+// never stale (same reasoning as the health route's no-store header).
+import Link from "next/link";
+import { APP_VERSION } from "@/lib/version";
+import { SETUP_STATUS } from "@/lib/setup-status";
+import { probeDatabase } from "@/lib/status-probe";
+
+export const dynamic = "force-dynamic"; // always probe fresh — never cache
+
+export const metadata = {
+  title: "Status",
+  description:
+    "Live system status for Otaku Sync — service, database, and provider configuration.",
+};
+
+// Compact uptime renderer: 3d 4h / 12h 5m / 4m 12s — readable at a
+// glance without pretending to be a monitoring product.
+function formatUptime(totalSeconds: number): string {
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+export default async function StatusPage() {
+  // Probe via lib/status-probe (kept out of the render scope — React's
+  // purity lint forbids performance.now() inside components; a status
+  // page that 500s during an outage is worse than useless anyway).
+  const { database, latencyMs } = await probeDatabase();
+
+  const operational = database === "up";
+  const configuredCount = SETUP_STATUS.filter((row) => row.ok).length;
+
+  return (
+    <main
+      id="main"
+      className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8"
+    >
+      <div className="max-w-2xl mx-auto">
+        {/* ── Header ─────────────────────────────────────────────── */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-5 mb-6">
+          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
+            System status
+          </h1>
+          <Link
+            href="/"
+            className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+          >
+            ← Home
+          </Link>
+        </header>
+
+        {/* ── Overall badge ──────────────────────────────────────── */}
+        <div
+          role="status"
+          className={`flex items-center gap-3 rounded-xl border px-4 py-4 mb-6 shadow-xl shadow-black/20 ${
+            operational
+              ? "bg-emerald-950/50 border-emerald-800"
+              : "bg-red-950/50 border-red-900"
+          }`}
+        >
+          {/* Animated dot: green pulse when healthy, solid red when not */}
+          <span
+            aria-hidden
+            className={`w-3 h-3 rounded-full shrink-0 ${
+              operational ? "bg-emerald-500 animate-pulse" : "bg-red-500"
+            }`}
+          />
+          <div>
+            <p
+              className={`font-semibold ${
+                operational ? "text-emerald-300" : "text-red-300"
+              }`}
+            >
+              {operational
+                ? "All systems operational"
+                : "Degraded — database unreachable"}
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Live probe of this instance · updated on every page load
+            </p>
+          </div>
+        </div>
+
+        {/* ── Service cards ──────────────────────────────────────── */}
+        {/* Three at-a-glance facts; grid stacks to one column on phones */}
+        <section
+          aria-label="Service details"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6"
+        >
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Version
+            </p>
+            <p className="text-lg font-mono font-bold text-gray-100 mt-1">
+              {APP_VERSION}
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Uptime
+            </p>
+            <p className="text-lg font-bold text-gray-100 mt-1">
+              {formatUptime(process.uptime())}
+            </p>
+          </div>
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 shadow-xl shadow-black/20">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Database
+            </p>
+            <p
+              className={`text-lg font-bold mt-1 ${
+                database === "up" ? "text-emerald-400" : "text-red-400"
+              }`}
+            >
+              {database === "up"
+                ? `Up${latencyMs !== null ? ` · ${latencyMs} ms` : ""}`
+                : "Down"}
+            </p>
+          </div>
+        </section>
+
+        {/* ── Provider configuration matrix ──────────────────────── */}
+        {/* Booleans only (lib/setup-status.ts) — shows operators what
+            still needs registering without leaking any secret. */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 mb-6 shadow-xl shadow-black/20">
+          <h2 className="text-lg font-semibold text-gray-200 mb-1">
+            Provider configuration
+          </h2>
+          <p className="text-sm text-gray-400 mb-4">
+            {configuredCount} of {SETUP_STATUS.length} integrations configured
+            on this deployment.
+          </p>
+          <ul className="space-y-2">
+            {SETUP_STATUS.map((row) => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between gap-3 bg-gray-950 border border-gray-800 rounded-lg px-4 py-3 text-sm"
+              >
+                <span className="text-gray-300">{row.label}</span>
+                <span
+                  className={`flex items-center gap-2 font-semibold ${
+                    row.ok ? "text-emerald-400" : "text-amber-400"
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`w-2 h-2 rounded-full ${
+                      row.ok ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  {row.ok ? "Configured" : "Not configured"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── Links ──────────────────────────────────────────────── */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-6 shadow-xl shadow-black/20">
+          <h2 className="text-lg font-semibold text-gray-200 mb-3">More</h2>
+          <ul className="text-sm space-y-2">
+            <li>
+              <a
+                href="/api/health"
+                target="_blank"
+                rel="noreferrer"
+                className="text-indigo-400 hover:underline"
+              >
+                Raw JSON health report ↗
+              </a>
+              <span className="text-gray-600"> — for monitors and scripts</span>
+            </li>
+            <li>
+              <a
+                href="https://github.com/Ajxrhaider/otaku-Sync#get-your-api-keys"
+                target="_blank"
+                rel="noreferrer"
+                className="text-indigo-400 hover:underline"
+              >
+                Get your API keys ↗
+              </a>
+              <span className="text-gray-600">
+                {" "}
+                — configure anything marked “Not configured” above
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        {/* ── Footer ─────────────────────────────────────────────── */}
+        <footer className="mt-8 text-xs text-gray-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/" className="hover:text-gray-400 transition-colors">
+            Home
+          </Link>
+          <span aria-hidden>·</span>
+          <Link
+            href="/dashboard"
+            className="hover:text-gray-400 transition-colors"
+          >
+            Dashboard
+          </Link>
+          <span aria-hidden>·</span>
+          <a
+            href="https://github.com/Ajxrhaider/otaku-Sync"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-gray-400 transition-colors"
+          >
+            GitHub
+          </a>
+        </footer>
+      </div>
+    </main>
+  );
+}

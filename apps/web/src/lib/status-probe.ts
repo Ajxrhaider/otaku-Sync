@@ -1,0 +1,27 @@
+// apps/web/src/lib/status-probe.ts
+//
+// Database liveness probe for the public /status page. Lives OUTSIDE the
+// page component on purpose: `performance.now()` is an impure call and
+// React's compiler lint (react-hooks/purity) rejects impure functions in
+// the render scope of a component — route handlers and plain lib modules
+// are fair game. The probe mirrors GET /api/health's own check (trivial
+// query, failures degrade instead of throwing).
+import { prisma } from "@otaku-sync/db";
+
+export type DbProbe = {
+  /** "up" when SELECT 1 answered, "down" otherwise. */
+  database: "up" | "down";
+  /** Round-trip latency in ms, or null when the probe failed. */
+  latencyMs: number | null;
+};
+
+export async function probeDatabase(): Promise<DbProbe> {
+  try {
+    const started = performance.now();
+    await prisma.$queryRaw`SELECT 1`;
+    const latencyMs = Math.round((performance.now() - started) * 10) / 10;
+    return { database: "up", latencyMs };
+  } catch {
+    return { database: "down", latencyMs: null };
+  }
+}

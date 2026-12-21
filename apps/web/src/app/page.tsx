@@ -44,7 +44,10 @@ export default async function Home({
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-950 text-gray-100 p-4">
+    <main
+      id="main"
+      className="flex min-h-screen flex-col items-center justify-center bg-gray-950 text-gray-100 p-4"
+    >
       <div className="text-center max-w-md w-full bg-gray-900 border border-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
         {/* Brand wordmark — indigo gradient per the design system */}
         <h1 className="text-4xl font-display font-extrabold tracking-tight bg-gradient-to-r from-indigo-500 to-indigo-400 bg-clip-text text-transparent mb-2">
@@ -79,22 +82,37 @@ export default async function Home({
           ))}
         </ul>
 
-        {/* Google sign-in — server action, redirects straight into NextAuth */}
-        <form
-          action={async () => {
-            "use server";
-            await signIn("google");
-          }}
-        >
+        {/* Google sign-in — server action, redirects straight into NextAuth.
+            Rendered only when the provider keys exist: with an unconfigured
+            provider Auth.js answers 500 on /api/auth/signin/google, so a
+            fresh clone shows a disabled button + setup hint instead of a
+            button that errors. */}
+        {process.env.AUTH_GOOGLE_ID ? (
+          <form
+            action={async () => {
+              "use server";
+              await signIn("google");
+            }}
+          >
+            <button
+              type="submit"
+              className="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+            >
+              <span>Sign in with Google</span>
+            </button>
+          </form>
+        ) : (
           <button
-            type="submit"
-            className="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+            type="button"
+            disabled
+            aria-disabled="true"
+            className="w-full flex items-center justify-center space-x-2 bg-gray-800 text-gray-500 font-semibold px-6 py-3 rounded-xl border border-gray-700 cursor-not-allowed"
           >
             <span>Sign in with Google</span>
           </button>
-        </form>
+        )}
 
-        {/* First-run guidance: sign-in silently fails without Google keys.
+        {/* First-run guidance: sign-in is unavailable without Google keys.
             Server-side env read — booleans only, nothing secret escapes. */}
         {!process.env.AUTH_GOOGLE_ID && (
           <p className="mt-4 text-xs leading-relaxed bg-amber-950/50 border border-amber-900 text-amber-300 rounded-lg px-3 py-2">
@@ -112,10 +130,7 @@ export default async function Home({
 
       {/* Footer — quiet utility links (internal routes → Next Link) */}
       <footer className="mt-8 text-xs text-gray-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <Link
-          href="/api/health"
-          className="hover:text-gray-400 transition-colors"
-        >
+        <Link href="/status" className="hover:text-gray-400 transition-colors">
           Status
         </Link>
         <span aria-hidden>·</span>

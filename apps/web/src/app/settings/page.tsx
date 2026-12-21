@@ -18,30 +18,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { getConnectedTrackers } from "@/lib/trackers";
 import { APP_VERSION } from "@/lib/version";
+import { SETUP_STATUS } from "@/lib/setup-status";
 import { DisconnectButton } from "./disconnect-button";
 import { TestConnectionButton } from "./test-button";
-
-// Which provider keys this deployment has — booleans only, computed
-// server-side from env. Drives the Setup status checklist below so the
-// operator can see at a glance what still needs registering (guide: the
-// README's "Get your API keys" section).
-const SETUP_STATUS = [
-  {
-    label: "Google sign-in",
-    ok: Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET),
-  },
-  {
-    label: "AniList connect",
-    ok: Boolean(
-      process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET,
-    ),
-  },
-  {
-    label: "MyAnimeList connect",
-    ok: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
-  },
-  { label: "Database", ok: Boolean(process.env.DATABASE_URL) },
-] as const;
 
 // Server action: invalidate the session and return to the landing page.
 async function handleSignOut() {
@@ -62,7 +41,11 @@ export default async function SettingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8">
+    <div
+      id="main"
+      tabIndex={-1}
+      className="min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-6 lg:p-8 outline-none"
+    >
       <div className="max-w-3xl mx-auto">
         {/* ── Header ─────────────────────────────────────────────── */}
         <header className="flex flex-wrap justify-between items-center gap-4 border-b border-gray-800 pb-6 mb-6">
@@ -169,6 +152,17 @@ export default async function SettingsPage() {
             <div className="flex justify-between gap-4">
               <dt className="text-gray-400">Version</dt>
               <dd className="text-gray-200 font-mono">{APP_VERSION}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-gray-400">System status</dt>
+              <dd>
+                <Link
+                  href="/status"
+                  className="text-indigo-400 hover:underline"
+                >
+                  /status
+                </Link>
+              </dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-gray-400">Service health</dt>
