@@ -65,3 +65,48 @@ jobs:
       # beyond npm — it passes in restricted environments too.
       - name: Build
         run: pnpm build
+
+  # HTTP smoke: boots the real dev server and runs scripts/smoke.mjs
+  # against it (13 checks — pages, auth guards, CORS, 404, health). Runs
+  # as a separate job so a smoke-only failure doesn't re-run the build
+  # matrix; the dev task here is web+docs only (extension excluded — its
+  # watcher is unnecessary for HTTP checks and flaky on CI runners).
+  smoke:
+    name: smoke (HTTP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Boot the dev server in the background, wait until /api/health
+      # answers (it returns 200 even when degraded — no DB in CI), then
+      # run the smoke suite against it. Logs surface only on failure.
+      - name: Start dev server
+        run: |
+          pnpm dev >/tmp/dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health >/dev/null; then
+              echo "dev server is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "dev server never came up:"
+          cat /tmp/dev.log
+          exit 1
+
+      - name: Run smoke checks
+        run: pnpm smoke
