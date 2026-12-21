@@ -21,7 +21,13 @@ generator client {
 // =========================================================================
 
 model User {
-  id            String             @id @default(cuid())
+  // dbgenerated (NOT cuid): the Auth.js pg adapter writes users/accounts/
+  // sessions with RAW SQL that omits the id column, expecting the database
+  // to generate it — cuid() is client-side only, so those inserts failed
+  // with a NULL violation on every table prisma db push created. UUIDs
+  // from gen_random_uuid() (PG13+ builtin) satisfy both writers; existing
+  // cuid rows stay valid (plain TEXT ids).
+  id            String             @id @default(dbgenerated("gen_random_uuid()"))
   name          String?
   email         String?            @unique
   emailVerified DateTime?
@@ -40,7 +46,9 @@ model User {
 }
 
 model Account {
-  id                String  @id @default(cuid())
+  // Raw Auth.js pg-adapter insert (linkAccount) omits id — needs a DB
+  // default. See the note on User.id.
+  id                String  @id @default(dbgenerated("gen_random_uuid()"))
   userId            String
   type              String
   provider          String
@@ -59,7 +67,9 @@ model Account {
 }
 
 model Session {
-  id           String   @id @default(cuid())
+  // Raw Auth.js pg-adapter insert (createSession) omits id — needs a DB
+  // default. See the note on User.id.
+  id           String   @id @default(dbgenerated("gen_random_uuid()"))
   sessionToken String   @unique
   userId       String
   expires      DateTime
@@ -89,7 +99,9 @@ model UserProfile {
 }
 
 model TrackerCredential {
-  id              String    @id @default(cuid())
+  // lib/trackers.ts writes this table with raw INSERT … (no id column)
+  // as one of its two backends — needs a DB default (see User.id note).
+  id              String    @id @default(dbgenerated("gen_random_uuid()"))
   userId          String
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
