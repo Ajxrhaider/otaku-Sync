@@ -78,6 +78,8 @@ be real — never invented.
   deliberately: TypeScript 5.9.2 (eslint-config-next peer `<6.1.0`),
   Prisma 7.x (npm latest is an 8.x RC), ESLint 9, Next 16.5.3.
 
+PR: #6
+
 ## [A0.0.7.1] — 2026-12-20
 
 ### Fixed
