@@ -173,6 +173,21 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
       "Save the user's own authority order (anime / manga, most correct first)",
   },
   {
+    route: "POST /api/library/update",
+    purpose:
+      "Manual record edit (kind-checked fields) — stamps web as source, clears decisions, fans out",
+  },
+  {
+    route: "POST /api/library/remove",
+    purpose:
+      "Delete one title from the record (ownership-scoped, states cascade)",
+  },
+  {
+    route: "POST /api/sync/queue/flush",
+    purpose:
+      "Drain the offline queue — one merged write per title via the push dispatcher; failures stay queued",
+  },
+  {
     route: "GET /api/connect/anilist[/callback]",
     purpose: "AniList OAuth start / exchange",
   },

@@ -512,6 +512,80 @@ export async function applyUserChoice(
   }
 }
 
+/** Fields a manual edit may touch (kind-checked by the route). */
+export interface ManualEdit {
+  status?: string;
+  episode?: number;
+  chapter?: number;
+  volume?: number;
+}
+
+/**
+ * Manually correct the record from the UI: overwrite the given canonical
+ * fields, stamp `progressSource: "web"` + progressAt = now (so the next
+ * import's "newest wins" rule respects the human edit), and clear any
+ * pending decision — the user just looked at the data. Returns the
+ * refreshed row, or null when the entry isn't theirs.
+ */
+export async function applyManualEdit(
+  userId: string,
+  entryId: string,
+  set: ManualEdit,
+) {
+  try {
+    const existing = await prisma.libraryEntry.findFirst({
+      where: { id: entryId, userId },
+      select: { id: true },
+    });
+    if (!existing) return null;
+    return await prisma.libraryEntry.update({
+      where: { id: entryId },
+      data: {
+        ...set,
+        progressSource: "web",
+        progressAt: new Date(),
+        needsDecision: false,
+      },
+    });
+  } catch (err) {
+    console.warn("[library] manual edit failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/**
+ * Remove one title from the record (states cascade in the schema).
+ * Returns false when the entry isn't theirs — never leaks existence.
+ */
+export async function removeEntry(
+  userId: string,
+  entryId: string,
+): Promise<boolean> {
+  try {
+    const { count } = await prisma.libraryEntry.deleteMany({
+      where: { id: entryId, userId },
+    });
+    return count > 0;
+  } catch (err) {
+    console.warn("[library] remove failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/**
+ * Cheap liveness probe for the library tables — powers the /status
+ * page's "Library storage" line so a pre-migration deployment says so
+ * instead of failing silently in the UI.
+ */
+export async function probeLibraryStorage(): Promise<boolean> {
+  try {
+    await prisma.libraryEntry.findFirst({ take: 1, select: { id: true } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Save the user's own hierarchy order for one kind. */
 export async function saveHierarchyPrefs(
   userId: string,

@@ -8,6 +8,52 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.29] — 2026-12-18
+
+### Added
+
+- **Queue flush — the offline queue's missing exit door**
+  (`POST /api/sync/queue/flush`): drains the reconciled queue through the
+  live push dispatcher as **one merged write per title** (never N
+  conflicting pushes); successful titles leave the queue, failures stay
+  for retry. `flushPlan`/`removeGroup` are pure and unit-tested
+  (`sync-queue.test.ts`, 6 cases incl. idempotent enqueue, the 500 cap,
+  per-field newest-wins resolution). Dashboard playground gains a
+  **Flush to platforms** button with a per-attempt report.
+- **Manual edit of the record** (`POST /api/library/update`): the /library
+  Edit panel writes status + episode/chapter/volume (kind-checked),
+  stamps `progressSource: "web"` with `progressAt = now` so the next
+  import's newest-wins rule respects the human, clears a pending
+  decision, and **fans the corrected truth out to every mapped platform**.
+- **Remove from library** (`POST /api/library/remove`): confirm-then-delete
+  with ownership enforced via `deleteMany({ id, userId })` (states
+  cascade) — foreign ids answer 404, never a delete.
+- **Dashboard library card**: live record pulse (totals, anime/manga
+  split, watching/reading, completed, conflicts-need-decision badge) with
+  an Open library shortcut; hidden on pre-migration deployments.
+- **Status page: library-storage readiness row** — green when the
+  additive tables exist, amber + the `pnpm db:push` fix when not (same
+  posture as the auth-tables banner; probe never throws).
+- **Settings → Library link** in the App section.
+
+### Changed
+
+- **/library UX**: cover thumbnails (lazy `<img>` with an explicit
+  eslint rationale — provider CDNs can't ride next/image's allowlist),
+  letter fallback; inline **Edit** panel per card (status select +
+  kind-aware progress inputs + Save & sync / Cancel / Remove);
+  filters re-laid-out as a responsive 1→2→3→4-column grid for phones;
+  hierarchy editor remounts when the saved order changes so arrow-state
+  never drifts from what's persisted.
+- **Test wiring hardened**: the web test script now globs its suites
+  (`src/lib/*.test.ts` + adapter/library/importer dirs) — new tests are
+  picked up automatically instead of requiring a manual script edit.
+
+### Fixed
+
+- Unused `Platform` import in `sync-queue.ts` (kept lint at zero
+  warnings).
+
 ## [0.0.28] — 2026-12-18
 
 ### Added

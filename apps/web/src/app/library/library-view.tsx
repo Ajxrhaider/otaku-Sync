@@ -356,6 +356,17 @@ export function LibraryView({
   const [resolveBusy, setResolveBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Inline edit panel: one entry open at a time, values staged as
+  // strings (input-friendly) and parsed back on save.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editSet, setEditSet] = useState({
+    status: "watching",
+    episode: "",
+    chapter: "",
+    volume: "",
+  });
+  const [editBusy, setEditBusy] = useState(false);
+
   const refresh = () => router.refresh();
 
   // Facet unions (computed once per data load).
@@ -466,6 +477,81 @@ export function LibraryView({
   }, [filtered, group]);
 
   const conflictCount = entries.filter((e) => e.needsDecision).length;
+
+  /** Open the edit panel for one entry, pre-filled with its current record. */
+  function openEdit(e: LibraryEntryJson) {
+    setEditingId(e.id);
+    setEditSet({
+      status: e.status ?? "watching",
+      episode: e.episode != null ? String(e.episode) : "",
+      chapter: e.chapter != null ? String(e.chapter) : "",
+      volume: e.volume != null ? String(e.volume) : "",
+    });
+    setNotice(null);
+  }
+
+  /** Save the manual edit → /api/library/update (record + fan-out). */
+  async function saveEdit(e: LibraryEntryJson) {
+    const set: Record<string, unknown> = { status: editSet.status };
+    const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
+    if (e.kind === "anime") {
+      const ep = num(editSet.episode);
+      if (ep !== undefined) set.episode = ep;
+    } else {
+      const ch = num(editSet.chapter);
+      const vol = num(editSet.volume);
+      if (ch !== undefined) set.chapter = ch;
+      if (vol !== undefined) set.volume = vol;
+    }
+    setEditBusy(true);
+    try {
+      const res = await fetch("/api/library/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryId: e.id, kind: e.kind, set }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setNotice(`Saved — synced to ${e.states.length || 1} platform(s).`);
+        setEditingId(null);
+        refresh();
+      } else {
+        setNotice(data.error ?? "Could not save the edit");
+      }
+    } catch {
+      setNotice("Could not save the edit");
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  /** Remove one title from the record (confirm first — no undo). */
+  async function removeEntry(e: LibraryEntryJson) {
+    const ok = window.confirm(
+      `Remove "${e.title}" from your library? This deletes its record and per-platform snapshots.`,
+    );
+    if (!ok) return;
+    setEditBusy(true);
+    try {
+      const res = await fetch("/api/library/remove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryId: e.id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setNotice(`Removed "${e.title}".`);
+        setEditingId(null);
+        refresh();
+      } else {
+        setNotice(data.error ?? "Could not remove the entry");
+      }
+    } catch {
+      setNotice("Could not remove the entry");
+    } finally {
+      setEditBusy(false);
+    }
+  }
 
   async function runImport() {
     setImporting(true);
@@ -632,6 +718,9 @@ export function LibraryView({
       {/* ── Hierarchy editor ────────────────────────────────────────── */}
       {showEditor && (
         <HierarchyEditor
+          // Remount when the server's saved order changes so the local
+          // arrow-key state never drifts from what's actually persisted.
+          key={JSON.stringify(hierarchies)}
           hierarchies={hierarchies}
           onSave={saveHierarchy}
           saving={busy}
@@ -640,8 +729,10 @@ export function LibraryView({
 
       {/* ── Filters ─────────────────────────────────────────────────── */}
       <div className="mb-6 bg-gray-900/60 border border-gray-800 rounded-xl p-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          <label className="flex flex-col gap-1 text-xs text-gray-400 flex-1 min-w-[180px]">
+        {/* Grid (not flex): stacks 1-up on phones, 2/3/4-up as the
+            viewport grows — predictable without media-query classes. */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-end">
+          <label className="flex flex-col gap-1 text-xs text-gray-400 sm:col-span-2 lg:col-span-3 xl:col-span-4">
             <span>Search (english · romaji · 日本語)</span>
             <input
               type="search"
@@ -773,50 +864,82 @@ export function LibraryView({
                   key={e.id}
                   className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      {/* Primary title + the three name forms */}
-                      <h3 className="font-semibold text-gray-100 truncate">
-                        {e.title}
-                      </h3>
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-400">
-                        {e.titleEnglish && (
-                          <span>
-                            <span className="text-gray-500">EN </span>
-                            {e.titleEnglish}
-                          </span>
-                        )}
-                        {e.titleRomaji && (
-                          <span>
-                            <span className="text-gray-500">Romaji </span>
-                            {e.titleRomaji}
-                          </span>
-                        )}
-                        {e.titleJapanese && (
-                          <span className="font-medium">
-                            <span className="text-gray-500">日本語 </span>
-                            {e.titleJapanese}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`text-[11px] font-semibold border rounded-full px-2.5 py-0.5 ${
-                          STATUS_COLORS[e.status ?? ""] ??
-                          "bg-gray-800 text-gray-300 border-gray-700"
-                        }`}
+                  <div className="flex flex-wrap items-start gap-3">
+                    {/* Cover — provider CDNs are unbounded, so a plain
+                        lazy <img> beats next/image's remote allowlist. */}
+                    {e.coverUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- covers come from arbitrary provider CDNs (AniList/Kitsu/Simkl/…); next/image would need an allowlist we can't enumerate
+                      <img
+                        src={e.coverUrl}
+                        alt=""
+                        loading="lazy"
+                        className="hidden sm:block w-12 h-16 object-cover rounded-md border border-gray-800 bg-gray-950 shrink-0"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden
+                        className="hidden sm:flex w-12 h-16 items-center justify-center rounded-md border border-gray-800 bg-gray-950 text-gray-600 font-bold shrink-0"
                       >
-                        {statusLabel(e.status, e.kind)}
-                      </span>
-                      <span className="text-sm font-mono text-gray-300">
-                        {progressText(e)}
-                      </span>
-                      {e.score != null && (
-                        <span className="text-sm text-amber-300">
-                          ★ {e.score}
+                        {e.title.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-[220px] flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        {/* Primary title + the three name forms */}
+                        <h3 className="font-semibold text-gray-100 truncate">
+                          {e.title}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-400">
+                          {e.titleEnglish && (
+                            <span>
+                              <span className="text-gray-500">EN </span>
+                              {e.titleEnglish}
+                            </span>
+                          )}
+                          {e.titleRomaji && (
+                            <span>
+                              <span className="text-gray-500">Romaji </span>
+                              {e.titleRomaji}
+                            </span>
+                          )}
+                          {e.titleJapanese && (
+                            <span className="font-medium">
+                              <span className="text-gray-500">日本語 </span>
+                              {e.titleJapanese}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-semibold border rounded-full px-2.5 py-0.5 ${
+                            STATUS_COLORS[e.status ?? ""] ??
+                            "bg-gray-800 text-gray-300 border-gray-700"
+                          }`}
+                        >
+                          {statusLabel(e.status, e.kind)}
                         </span>
-                      )}
+                        <span className="text-sm font-mono text-gray-300">
+                          {progressText(e)}
+                        </span>
+                        {e.score != null && (
+                          <span className="text-sm text-amber-300">
+                            ★ {e.score}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            editingId === e.id
+                              ? setEditingId(null)
+                              : openEdit(e)
+                          }
+                          aria-expanded={editingId === e.id}
+                          className="text-xs font-semibold bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 px-2.5 py-1 rounded-md transition-colors"
+                        >
+                          {editingId === e.id ? "Close" : "Edit"}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -902,6 +1025,138 @@ export function LibraryView({
                       <p className="mt-1.5 text-[10px] text-gray-600">
                         ● = current record source · last change{" "}
                         {formatDate(e.progressAt)}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Inline edit — manual correction of the record;
+                      saving fans the new truth out to every platform. */}
+                  {editingId === e.id && (
+                    <div className="mt-3 pt-3 border-t border-gray-800">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <label className="flex flex-col gap-1 text-xs text-gray-400">
+                          Status
+                          <select
+                            value={editSet.status}
+                            onChange={(ev) =>
+                              setEditSet((p) => ({
+                                ...p,
+                                status: ev.target.value,
+                              }))
+                            }
+                            className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
+                          >
+                            {[
+                              "planned",
+                              "watching",
+                              "completed",
+                              "paused",
+                              "dropped",
+                            ].map((st) => (
+                              <option key={st} value={st}>
+                                {statusLabel(st, e.kind)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {e.kind === "anime" ? (
+                          <label className="flex flex-col gap-1 text-xs text-gray-400">
+                            Episode
+                            <input
+                              type="number"
+                              min={0}
+                              inputMode="numeric"
+                              value={editSet.episode}
+                              placeholder={
+                                e.totalEpisodes != null
+                                  ? `of ${e.totalEpisodes}`
+                                  : "current"
+                              }
+                              onChange={(ev) =>
+                                setEditSet((p) => ({
+                                  ...p,
+                                  episode: ev.target.value,
+                                }))
+                              }
+                              className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
+                            />
+                          </label>
+                        ) : (
+                          <>
+                            <label className="flex flex-col gap-1 text-xs text-gray-400">
+                              Chapter
+                              <input
+                                type="number"
+                                min={0}
+                                inputMode="numeric"
+                                value={editSet.chapter}
+                                placeholder={
+                                  e.totalChapters != null
+                                    ? `of ${e.totalChapters}`
+                                    : "current"
+                                }
+                                onChange={(ev) =>
+                                  setEditSet((p) => ({
+                                    ...p,
+                                    chapter: ev.target.value,
+                                  }))
+                                }
+                                className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-xs text-gray-400">
+                              Volume
+                              <input
+                                type="number"
+                                min={0}
+                                inputMode="numeric"
+                                value={editSet.volume}
+                                placeholder={
+                                  e.totalVolumes != null
+                                    ? `of ${e.totalVolumes}`
+                                    : "current"
+                                }
+                                onChange={(ev) =>
+                                  setEditSet((p) => ({
+                                    ...p,
+                                    volume: ev.target.value,
+                                  }))
+                                }
+                                className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
+                              />
+                            </label>
+                          </>
+                        )}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={editBusy}
+                          onClick={() => saveEdit(e)}
+                          className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-md transition-colors"
+                        >
+                          {editBusy ? "Saving…" : "Save & sync"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={editBusy}
+                          onClick={() => setEditingId(null)}
+                          className="text-xs font-semibold bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 px-3 py-1.5 rounded-md transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={editBusy}
+                          onClick={() => removeEntry(e)}
+                          className="text-xs font-semibold bg-rose-950 hover:bg-rose-900 border border-rose-900 text-rose-300 px-3 py-1.5 rounded-md transition-colors ml-auto"
+                        >
+                          Remove from library
+                        </button>
+                      </div>
+                      <p className="mt-2 text-[10px] text-gray-600">
+                        Saves as the newest update (source: web) and pushes it
+                        to every connected platform this title lives on.
                       </p>
                     </div>
                   )}
