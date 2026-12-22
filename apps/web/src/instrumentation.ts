@@ -49,7 +49,7 @@ export async function register(): Promise<void> {
 
     if (result.unreachable) {
       console.warn(
-        "[boot] database unreachable — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)",
+        `[boot] database unreachable${result.reason ? ` (${result.reason})` : ""} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
       );
     } else if (!result.ok) {
       console.warn(

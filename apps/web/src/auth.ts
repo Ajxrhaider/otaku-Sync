@@ -116,7 +116,7 @@ function printAuthHint(): void {
     .then((s) => {
       if (s.unreachable) {
         console.error(
-          "[auth][hint] database unreachable — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)",
+          `[auth][hint] database unreachable${s.reason ? ` (${s.reason})` : ""} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
         );
       } else if (!s.ok) {
         console.error(

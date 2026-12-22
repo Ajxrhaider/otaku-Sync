@@ -90,7 +90,7 @@ export default async function StatusPage() {
   // Probe via lib/status-probe (kept out of the render scope — React's
   // purity lint forbids performance.now() inside components; a status
   // page that 500s during an outage is worse than useless anyway).
-  const { database, latencyMs } = await probeDatabase();
+  const { database, latencyMs, reason: dbReason } = await probeDatabase();
   // Missing auth tables turn every sign-in into NextAuth's bare "Server
   // error" — surface the actual cause (and the one-command fix) here,
   // where operators already look. Never throws; unreachable → no banner.
@@ -147,6 +147,11 @@ export default async function StatusPage() {
                 ? "All systems operational"
                 : "Degraded — database unreachable"}
             </p>
+            {!operational && dbReason && (
+              <p className="text-xs text-amber-400/90 mt-0.5 font-mono break-all">
+                {dbReason}
+              </p>
+            )}
             <p className="text-xs text-gray-500 mt-0.5">
               Live probe of this instance · updated on every page load
             </p>
@@ -157,7 +162,7 @@ export default async function StatusPage() {
         {/* Only renders when the DB answers but `pnpm db:push` never ran
             — the exact state behind NextAuth's unhelpful "Server error"
             on the sign-in callback. Names + the one-command fix. */}
-        {authTables && !authTables.ok && (
+        {authTables && !authTables.ok && !authTables.unreachable && (
           <div
             role="alert"
             className="bg-amber-950/50 border border-amber-800 rounded-xl px-4 py-4 mb-6 shadow-xl shadow-black/20 text-sm"

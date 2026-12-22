@@ -32,7 +32,25 @@ export type AuthTablesState = {
   missing: readonly string[];
   /** True when the database itself could not be queried (down/timeout). */
   unreachable: boolean;
+  /**
+   * Secret-free failure text for `unreachable` — Prisma/pg messages name
+   * the host and port ("Can't reach database server at db.x:5432",
+   * "password authentication failed for user …") but never the password,
+   * which is exactly what an operator needs to fix DATABASE_URL.
+   */
+  reason?: string;
 };
+
+/**
+ * Short, single-line, secret-free description of a probe failure.
+ * Shared with lib/status-probe so every DB surface reports failures the
+ * same way. Collapses whitespace and caps length — these strings end up
+ * in boot logs and on-screen banners.
+ */
+export function shortReason(err: unknown): string | undefined {
+  if (!(err instanceof Error) || !err.message) return undefined;
+  return err.message.replace(/\s+/g, " ").trim().slice(0, 180);
+}
 
 const UNREACHABLE: AuthTablesState = {
   ok: false,
@@ -66,8 +84,9 @@ export async function checkAuthTables(): Promise<AuthTablesState> {
     cached = state;
     cachedAt = now;
     return state;
-  } catch {
+  } catch (err) {
     // Database down — don't cache (it may come back within the TTL).
-    return UNREACHABLE;
+    // Keep the driver's own message: it names the failing host:port.
+    return { ...UNREACHABLE, reason: shortReason(err) };
   }
 }
