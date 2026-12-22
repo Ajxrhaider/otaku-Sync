@@ -93,9 +93,6 @@ export async function GET(request: Request) {
           nonEmpty("MANGABAKA_CLIENT_ID") &&
           nonEmpty("MANGABAKA_CLIENT_SECRET") &&
           nonEmpty("MANGABAKA_REDIRECT_URI"),
-        // AnimeOshi: public client — TWO keys only (no secret exists).
-        animeoshi:
-          nonEmpty("ANIMEOSHI_CLIENT_ID") && nonEmpty("ANIMEOSHI_REDIRECT_URI"),
       },
       // Env discovery: which .env files exist + why a provider is off —
       // half-configured pairs, wrong-name keys, blank template keys, and

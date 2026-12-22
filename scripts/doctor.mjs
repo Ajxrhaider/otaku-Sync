@@ -180,10 +180,6 @@ if (!skipEnv) {
       ["MANGABAKA_CLIENT_ID", "MangaBaka connect flow"],
       ["MANGABAKA_CLIENT_SECRET", "MangaBaka connect flow"],
       ["MANGABAKA_REDIRECT_URI", "MangaBaka connect flow (exact match)"],
-      // AnimeOshi PUBLIC client + PKCE — two keys, no secret (issued
-      // by the AnimeOshi team; lib/animeoshi.ts).
-      ["ANIMEOSHI_CLIENT_ID", "AnimeOshi connect flow"],
-      ["ANIMEOSHI_REDIRECT_URI", "AnimeOshi connect flow (exact match)"],
       // Kitsu needs NO keys (password grant — lib/kitsu.ts); the pair is
       // only honored when a deployment somehow has its own registration.
       ["KITSU_CLIENT_ID", "optional Kitsu app registration"],
@@ -263,9 +259,6 @@ if (!skipEnv) {
       ["Simkl", "SIMKL_CLIENT_ID", "SIMKL_CLIENT_SECRET"],
       ["Shikimori", "SHIKIMORI_CLIENT_ID", "SHIKIMORI_CLIENT_SECRET"],
       ["MangaBaka", "MANGABAKA_CLIENT_ID", "MANGABAKA_CLIENT_SECRET"],
-      // AnimeOshi deliberately ABSENT: it is a public client (no
-      // secret), and pairing its id with the redirect — which ships
-      // pre-filled in the template — would flag every fresh install.
       // Optional pair — half-set still means a mistake worth flagging.
       ["Kitsu (optional)", "KITSU_CLIENT_ID", "KITSU_CLIENT_SECRET"],
     ];
@@ -322,8 +315,6 @@ if (!skipEnv) {
           "MANGABAKA_CLIENT_ID",
           "MANGABAKA_CLIENT_SECRET",
           "MANGABAKA_REDIRECT_URI",
-          "ANIMEOSHI_CLIENT_ID",
-          "ANIMEOSHI_REDIRECT_URI",
           "AUTH_SECRET",
           "DATABASE_URL",
         ].includes(key) &&

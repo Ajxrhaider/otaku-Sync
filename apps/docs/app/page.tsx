@@ -94,11 +94,6 @@ const ENV_VARS: Array<{ key: string; purpose: string }> = [
       "MangaBaka OAuth connect — confidential Web client with PKCE S256 (register at mangabaka.org/my/apps/new; scopes openid/profile/library.read/offline_access, 7-day tokens, rotating refresh)",
   },
   {
-    key: "ANIMEOSHI_CLIENT_ID / ANIMEOSHI_REDIRECT_URI",
-    purpose:
-      "AnimeOshi OAuth connect — PUBLIC client + PKCE S256, no secret, no scope param (client_id issued by the AnimeOshi team; identity via external/profile, refresh on 401)",
-  },
-  {
     key: "MangaUpdates — none needed",
     purpose:
       "MU has no OAuth client registration; the form exchanges username+password server-side for a session JWT (PUT /v1/account/login; password never stored; shares the member's website session)",
@@ -173,11 +168,6 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
     route: "GET /api/connect/mangabaka[/callback]",
     purpose:
       "MangaBaka OAuth start / exchange (confidential Web client + PKCE S256, rotating refresh with retired-token protection)",
-  },
-  {
-    route: "GET /api/connect/animeoshi[/callback]",
-    purpose:
-      "AnimeOshi OAuth start / exchange (public client + PKCE S256, no scope, refresh-on-401)",
   },
   {
     route: "POST /api/connect/mangaupdates",
@@ -521,24 +511,6 @@ export default function Home() {
                 <code>MANGABAKA_REDIRECT_URI</code> (same URL; PKCE S256, 7-day
                 access + rotating refresh — retired-token reuse would revoke the
                 grant, so the app never resends one)
-              </td>
-            </tr>
-            <tr style={{ borderBottom: "1px solid #f3f4f6" }}>
-              <td style={{ padding: ".5rem 0" }}>
-                <strong>AnimeOshi</strong> (sign-in + tracker)
-              </td>
-              <td style={{ padding: ".5rem 0", color: "#374151" }}>
-                No self-serve portal — request a client_id from the AnimeOshi
-                team with your redirect URL registered (public client, no
-                approval flow documented)
-              </td>
-              <td style={{ padding: ".5rem 0", color: "#374151" }}>
-                Redirect URL must match byte-for-byte{" "}
-                <code>{"{origin}/api/connect/animeoshi/callback"}</code> →{" "}
-                <code>ANIMEOSHI_CLIENT_ID</code> +{" "}
-                <code>ANIMEOSHI_REDIRECT_URI</code> (same URL; PKCE S256, no
-                secret, no scope parameter — the reference integration sends
-                none)
               </td>
             </tr>
             <tr style={{ borderBottom: "1px solid #f3f4f6" }}>

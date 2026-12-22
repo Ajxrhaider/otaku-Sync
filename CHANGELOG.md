@@ -8,6 +8,21 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.25] — 2026-12-18
+
+### Removed
+
+- **AnimeOshi integration (sign-in + tracker connect)** — the full
+  surface shipped in `0.0.24` (PR #20) is reverted (#21) until a
+  team-issued `ANIMEOSHI_CLIENT_ID` exists: AnimeOshi has no
+  self-serve developer portal, their consent page validates ids only
+  at token exchange, and their listed `engineering@kasagilabo.com`
+  support address bounces (unpostable Google Group), so live client
+  registration is blocked. All files, wiring, docs rows, env keys,
+  and doctor checks return to the `0.0.23` surface; the other seven
+  connect flows are unaffected. Restore by reverting this removal
+  (or re-applying PR #20) once the id arrives.
+
 ## [0.0.24] — 2026-12-21
 
 ### Added
