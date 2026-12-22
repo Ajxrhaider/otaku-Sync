@@ -13,6 +13,7 @@ import {
   getSyncHistorySafe,
 } from "@/lib/sync-history";
 import { listResolved } from "@/lib/sync-queue";
+import { getLibrary, LibraryStoreError } from "@/lib/library/store";
 import { TestSyncButton } from "./test-button";
 import { QueuePlayground } from "./components/QueuePlayground";
 import SyncActivityFeed from "@/components/SyncActivityFeed";
@@ -150,6 +151,31 @@ export default async function DashboardPage({
     trackers.find((t) => t.platform === platform)?.username;
   const initialResolved = listResolved(userId);
 
+  // Library record summary for the dashboard card. A pre-migration
+  // deployment (library tables absent) reports null → card hides; the
+  // /library page explains the fix in that state.
+  let libraryStats: {
+    total: number;
+    anime: number;
+    manga: number;
+    active: number;
+    completed: number;
+    conflicts: number;
+  } | null = null;
+  try {
+    const entries = await getLibrary(userId);
+    libraryStats = {
+      total: entries.length,
+      anime: entries.filter((e) => e.kind === "anime").length,
+      manga: entries.filter((e) => e.kind === "manga").length,
+      active: entries.filter((e) => e.status === "watching").length,
+      completed: entries.filter((e) => e.status === "completed").length,
+      conflicts: entries.filter((e) => e.needsDecision).length,
+    };
+  } catch (err) {
+    if (!(err instanceof LibraryStoreError)) throw err;
+  }
+
   // ?connected=<platform> is appended by OAuth callbacks after a successful
   // link — surface a confirmation banner for it.
   const { connected, connectError } = await searchParams;
@@ -199,6 +225,14 @@ export default async function DashboardPage({
                 className="w-12 h-12 rounded-full border border-gray-700 shadow-sm bg-gray-900"
               />
             )}
+
+            {/* Library — the watch/read record (hierarchy sync) */}
+            <Link
+              href="/library"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Library
+            </Link>
 
             {/* Status — public health page; internal route → Next Link */}
             <Link
@@ -363,6 +397,37 @@ export default async function DashboardPage({
               );
             })}
           </div>
+
+          {/* ── Library record summary ─────────────────────────────── */}
+          {/* One-line pulse of the watch/read record with a shortcut to
+              the full /library view (filters, conflicts, hierarchy). */}
+          {libraryStats && (
+            <div className="mt-6 p-4 bg-gray-950 border border-gray-800 rounded-lg flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="font-medium text-gray-200">Your library</h3>
+                <p className="text-sm text-gray-400 mt-0.5">
+                  {libraryStats.total === 0
+                    ? "No records yet — import your platforms to build it."
+                    : `${libraryStats.total} titles · ${libraryStats.anime} anime · ${libraryStats.manga} manga · ${libraryStats.active} watching/reading · ${libraryStats.completed} completed`}
+                </p>
+                {libraryStats.conflicts > 0 && (
+                  <p className="text-xs text-amber-400 mt-1">
+                    {libraryStats.conflicts}{" "}
+                    {libraryStats.conflicts === 1
+                      ? "title needs"
+                      : "titles need"}{" "}
+                    a decision — two services disagree.
+                  </p>
+                )}
+              </div>
+              <Link
+                href="/library"
+                className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white px-5 py-2 rounded-lg transition-colors shadow-md shrink-0 focus-visible:ring-2 focus-visible:ring-indigo-400"
+              >
+                Open library →
+              </Link>
+            </div>
+          )}
 
           {/* Developer tools: webhook simulator (AniList) + offline queue */}
           <TestSyncButton isConnected={connectedSet.has("anilist")} />

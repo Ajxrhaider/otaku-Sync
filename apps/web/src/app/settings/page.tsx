@@ -190,6 +190,17 @@ export default async function SettingsPage() {
               </dd>
             </div>
             <div className="flex justify-between gap-4">
+              <dt className="text-gray-400">Library &amp; hierarchy</dt>
+              <dd>
+                <Link
+                  href="/library"
+                  className="text-indigo-400 hover:underline"
+                >
+                  /library
+                </Link>
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
               <dt className="text-gray-400">Service health</dt>
               <dd>
                 <a

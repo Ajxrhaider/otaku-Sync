@@ -1,0 +1,616 @@
+// apps/web/src/lib/library/store.ts
+//
+// The record: match → snapshot → merge → persist. Every write path
+// (full import, push scope:"all", the ask-user resolver) goes through
+// here so the hierarchy policy has exactly one implementation.
+//
+// Matching order (see match.ts): rosetta mapping id → the platform's own
+// id already stored on an entry (or a cross-id the importer knows, e.g.
+// AniList's idMal) → normalized title within the user's kind.
+//
+// All prisma calls degrade: a deployment without the library tables yet
+// surfaces a LibraryStoreError with an operator-safe message (routes
+// answer 503), never a raw driver error.
+import { prisma } from "@otaku-sync/db";
+import type {
+  MediaKind,
+  Platform,
+  ProgressMutation,
+  WatchStatus,
+} from "@otaku-sync/sync-core";
+import { resolveHierarchy } from "@otaku-sync/sync-core";
+import { matchKeyFor, normalizeTitle } from "./match";
+import { canonicalFrom, mergeSnapshot, type CanonicalRecord } from "./merge";
+import type { ImportedItem } from "./importers/types";
+import { findLibraryMappingId } from "@/lib/mapping-resolver";
+
+export class LibraryStoreError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LibraryStoreError";
+  }
+}
+
+/** Hierarchy prefs for one user, loaded once per request/import batch. */
+export interface HierarchyPrefs {
+  anime: string[];
+  manga: string[];
+}
+
+export interface IngestResult {
+  entryId: string;
+  created: boolean;
+  /** The snapshot became the canonical record. */
+  adopted: boolean;
+  /** Tie the hierarchy couldn't break — the UI asks the user. */
+  needsDecision: boolean;
+}
+
+type EntryRow = {
+  id: string;
+  matchKey: string;
+  mappingId: string | null;
+  kind: string;
+  title: string;
+  titleRomaji: string | null;
+  titleEnglish: string | null;
+  titleJapanese: string | null;
+  status: string | null;
+  episode: number | null;
+  chapter: number | null;
+  volume: number | null;
+  score: number | null;
+  progressSource: string;
+  progressAt: Date | null;
+  needsDecision: boolean;
+  customHierarchy: string[];
+  genres: string[];
+  season: string | null;
+  year: number | null;
+  format: string | null;
+  mediaStatus: string | null;
+  totalEpisodes: number | null;
+  totalChapters: number | null;
+  totalVolumes: number | null;
+  coverUrl: string | null;
+  platformIds: unknown;
+  updatedAt: Date;
+  createdAt: Date;
+};
+
+function platformIdsOf(row: { platformIds: unknown }): Record<string, string> {
+  const raw = row.platformIds;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (v !== null && v !== undefined) out[k] = String(v);
+    }
+    return out;
+  }
+  return {};
+}
+
+function canonicalOf(row: EntryRow): CanonicalRecord {
+  return {
+    platform: row.progressSource,
+    status: (row.status as WatchStatus | null) ?? null,
+    episode: row.episode,
+    chapter: row.chapter,
+    volume: row.volume,
+    score: row.score,
+    progressAt: row.progressAt ? row.progressAt.toISOString() : null,
+  };
+}
+
+/** Load the user's hierarchy preferences (null-safe; missing profile = {}). */
+export async function loadHierarchyPrefs(
+  userId: string,
+): Promise<HierarchyPrefs> {
+  try {
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId },
+      select: { animeHierarchy: true, mangaHierarchy: true },
+    });
+    return {
+      anime: profile?.animeHierarchy ?? [],
+      manga: profile?.mangaHierarchy ?? [],
+    };
+  } catch {
+    return { anime: [], manga: [] };
+  }
+}
+
+function effectiveHierarchy(
+  kind: MediaKind,
+  prefs: HierarchyPrefs,
+  entryCustom: readonly string[],
+): Platform[] {
+  return resolveHierarchy(
+    kind,
+    kind === "anime" ? prefs.anime : prefs.manga,
+    entryCustom && entryCustom.length > 0 ? entryCustom : null,
+  );
+}
+
+/** All entries for a user with their per-platform states (safe → throws). */
+export async function getLibrary(userId: string) {
+  try {
+    return await prisma.libraryEntry.findMany({
+      where: { userId },
+      include: { states: true },
+      orderBy: { updatedAt: "desc" },
+    });
+  } catch (err) {
+    console.warn("[library] read failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/**
+ * Find the entry an incoming item belongs to:
+ *   1. matchKey (mapping id or normalized title)
+ *   2. any stored platform id matching the item's own id or cross-ids
+ */
+async function findEntryFor(
+  userId: string,
+  kind: MediaKind,
+  matchKey: string,
+  platform: string,
+  externalId: string,
+  altIds: Record<string, string>,
+): Promise<{ id: string } | null> {
+  try {
+    const byKey = await prisma.libraryEntry.findUnique({
+      where: { userId_matchKey: { userId, matchKey } },
+      select: { id: true },
+    });
+    if (byKey) return byKey;
+  } catch (err) {
+    console.warn("[library] match-key lookup failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+
+  // Cross-id scan: same kind, any stored platform id equal to ours or to
+  // one of the importer's cross-ids (AniList idMal, Simkl mal, …).
+  const candidates: Array<[string, string]> = [[platform, externalId]];
+  for (const [p, id] of Object.entries(altIds)) candidates.push([p, id]);
+
+  const rows = await prisma.libraryEntry.findMany({
+    where: { userId, kind },
+    select: { id: true, matchKey: true, platformIds: true },
+  });
+  for (const row of rows) {
+    const ids = platformIdsOf(row);
+    for (const [p, id] of candidates) {
+      if (ids[p] === id) return { id: row.id };
+    }
+  }
+  return null;
+}
+
+/**
+ * Fill null display/metadata fields from an incoming item. Every check is
+ * against the EXISTING row — a patch must never clobber a value the record
+ * already holds (first provider to supply a field wins; genres union
+ * separately, in the caller).
+ */
+function fillMissing(
+  data: Record<string, unknown>,
+  item: ImportedItem,
+  row: EntryRow,
+): void {
+  if (!row.titleEnglish && item.titleEnglish)
+    data.titleEnglish = item.titleEnglish;
+  if (!row.titleJapanese && item.titleJapanese)
+    data.titleJapanese = item.titleJapanese;
+  if (!row.titleRomaji && item.titleRomaji) data.titleRomaji = item.titleRomaji;
+  if (!row.season && item.season) data.season = item.season;
+  if (row.year == null && item.year != null) data.year = item.year;
+  if (!row.format && item.format) data.format = item.format;
+  if (!row.mediaStatus && item.mediaStatus) data.mediaStatus = item.mediaStatus;
+  if (row.totalEpisodes == null && item.totalEpisodes != null)
+    data.totalEpisodes = item.totalEpisodes;
+  if (row.totalChapters == null && item.totalChapters != null)
+    data.totalChapters = item.totalChapters;
+  if (row.totalVolumes == null && item.totalVolumes != null)
+    data.totalVolumes = item.totalVolumes;
+  if (!row.coverUrl && item.coverUrl) data.coverUrl = item.coverUrl;
+}
+
+/**
+ * Ingest one platform snapshot for a user: match, store the snapshot,
+ * merge into the canonical record under the effective hierarchy.
+ */
+export async function ingestItem(
+  userId: string,
+  item: ImportedItem,
+  prefs: HierarchyPrefs,
+): Promise<IngestResult> {
+  const kind = item.kind;
+  const altIds = item.altIds ?? {};
+  const mappingId = await findLibraryMappingId(
+    kind,
+    item.platform,
+    item.externalId,
+  );
+  const matchKey = matchKeyFor(mappingId, item.title);
+
+  let row: (EntryRow & { id: string }) | null = null;
+  try {
+    row = (await prisma.libraryEntry.findUnique({
+      where: { userId_matchKey: { userId, matchKey } },
+    })) as (EntryRow & { id: string }) | null;
+    if (!row) {
+      const hit = await findEntryFor(
+        userId,
+        kind,
+        matchKey,
+        item.platform,
+        item.externalId,
+        altIds,
+      );
+      if (hit) {
+        row = (await prisma.libraryEntry.findUnique({
+          where: { id: hit.id },
+        })) as (EntryRow & { id: string }) | null;
+      }
+    }
+  } catch (err) {
+    console.warn("[library] match failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+
+  const snapshot = {
+    platform: item.platform as string,
+    status: item.status ?? null,
+    episode: item.episode ?? null,
+    chapter: item.chapter ?? null,
+    volume: item.volume ?? null,
+    score: item.score ?? null,
+    progressAt: item.progressAt ?? null,
+  };
+
+  // ── New title: adopt the first snapshot outright ──────────────────────
+  if (!row) {
+    const canonical = canonicalFrom(snapshot);
+    const ids: Record<string, string> = { [item.platform]: item.externalId };
+    for (const [p, id] of Object.entries(altIds)) ids[p] = id;
+    try {
+      const created = await prisma.libraryEntry.create({
+        data: {
+          userId,
+          matchKey,
+          mappingId,
+          kind,
+          title: item.title,
+          titleRomaji: item.titleRomaji ?? null,
+          titleEnglish: item.titleEnglish ?? null,
+          titleJapanese: item.titleJapanese ?? null,
+          status: canonical.status,
+          episode: canonical.episode,
+          chapter: canonical.chapter,
+          volume: canonical.volume,
+          score: canonical.score,
+          progressSource: canonical.platform,
+          progressAt: canonical.progressAt
+            ? new Date(canonical.progressAt)
+            : null,
+          genres: item.genres ?? [],
+          season: item.season ?? null,
+          year: item.year ?? null,
+          format: item.format ?? null,
+          mediaStatus: item.mediaStatus ?? null,
+          totalEpisodes: item.totalEpisodes ?? null,
+          totalChapters: item.totalChapters ?? null,
+          totalVolumes: item.totalVolumes ?? null,
+          coverUrl: item.coverUrl ?? null,
+          platformIds: ids,
+          states: {
+            create: {
+              platform: item.platform,
+              externalId: item.externalId,
+              status: snapshot.status,
+              episode: snapshot.episode,
+              chapter: snapshot.chapter,
+              volume: snapshot.volume,
+              score: snapshot.score,
+              progressAt: snapshot.progressAt
+                ? new Date(snapshot.progressAt)
+                : null,
+            },
+          },
+        },
+      });
+      return {
+        entryId: created.id,
+        created: true,
+        adopted: true,
+        needsDecision: false,
+      };
+    } catch (err) {
+      console.warn("[library] create failed:", err);
+      throw new LibraryStoreError("Library storage is not available yet");
+    }
+  }
+
+  // ── Existing title: upsert the snapshot, then merge ───────────────────
+  try {
+    await prisma.libraryPlatformState.upsert({
+      where: { entryId_platform: { entryId: row.id, platform: item.platform } },
+      create: {
+        entryId: row.id,
+        platform: item.platform,
+        externalId: item.externalId,
+        status: snapshot.status,
+        episode: snapshot.episode,
+        chapter: snapshot.chapter,
+        volume: snapshot.volume,
+        score: snapshot.score,
+        progressAt: snapshot.progressAt ? new Date(snapshot.progressAt) : null,
+      },
+      update: {
+        externalId: item.externalId,
+        status: snapshot.status,
+        episode: snapshot.episode,
+        chapter: snapshot.chapter,
+        volume: snapshot.volume,
+        score: snapshot.score,
+        progressAt: snapshot.progressAt ? new Date(snapshot.progressAt) : null,
+      },
+    });
+  } catch (err) {
+    console.warn("[library] state upsert failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+
+  const hierarchy = effectiveHierarchy(kind, prefs, row.customHierarchy ?? []);
+  const decision = mergeSnapshot(canonicalOf(row), snapshot, hierarchy);
+
+  const ids = platformIdsOf(row);
+  ids[item.platform] = item.externalId;
+  for (const [p, id] of Object.entries(altIds)) if (!ids[p]) ids[p] = id;
+
+  const updateData: Record<string, unknown> = { platformIds: ids };
+  fillMissing(updateData, item, row);
+  // Genres accumulate as a union (fillMissing sets them wholesale — merge)
+  if (item.genres && item.genres.length > 0) {
+    const union = new Set(row.genres ?? []);
+    for (const g of item.genres) union.add(g);
+    updateData.genres = [...union];
+  }
+
+  if (decision.adopt) {
+    const canonical = canonicalFrom(snapshot);
+    updateData.status = canonical.status;
+    updateData.episode = canonical.episode;
+    updateData.chapter = canonical.chapter;
+    updateData.volume = canonical.volume;
+    updateData.score = canonical.score;
+    updateData.progressSource = canonical.platform;
+    updateData.progressAt = canonical.progressAt
+      ? new Date(canonical.progressAt)
+      : null;
+    updateData.needsDecision = false;
+  } else if (decision.needsDecision) {
+    updateData.needsDecision = true;
+  }
+
+  try {
+    await prisma.libraryEntry.update({
+      where: { id: row.id },
+      data: updateData,
+    });
+  } catch (err) {
+    console.warn("[library] entry update failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+
+  return {
+    entryId: row.id,
+    created: false,
+    adopted: decision.adopt,
+    needsDecision: decision.needsDecision,
+  };
+}
+
+/**
+ * Ingest a progress mutation that originated from a push (scope:"all").
+ * Title comes from the rosetta mapping when one exists — imports enrich
+ * the display names later.
+ */
+export async function ingestProgress(
+  userId: string,
+  mutation: ProgressMutation,
+  prefs: HierarchyPrefs,
+): Promise<IngestResult | null> {
+  const numeric = Number(mutation.externalId);
+  let title = `${mutation.platform} #${mutation.externalId}`;
+  let mappingId: string | null = null;
+  if (Number.isInteger(numeric) && numeric > 0) {
+    mappingId = await findLibraryMappingId(
+      mutation.kind,
+      mutation.platform,
+      mutation.externalId,
+    );
+  }
+  if (mappingId) {
+    try {
+      const m =
+        mutation.kind === "anime"
+          ? await prisma.animeMapping.findUnique({ where: { id: mappingId } })
+          : await prisma.mangaMapping.findUnique({ where: { id: mappingId } });
+      if (m) {
+        title = m.titleEnglish || m.titleRomaji || title;
+      }
+    } catch {
+      // mapping row unreadable — keep the id label
+    }
+  }
+
+  const item: ImportedItem = {
+    platform: mutation.platform,
+    externalId: mutation.externalId,
+    kind: mutation.kind,
+    title,
+    status: mutation.set.status ?? null,
+    episode: mutation.set.episode ?? null,
+    chapter: mutation.set.chapter ?? null,
+    volume: mutation.set.volume ?? null,
+    score: null,
+    progressAt: mutation.updatedAt,
+    altIds: {},
+  };
+  return ingestItem(userId, item, prefs);
+}
+
+/**
+ * The ask-user resolution: the user says `platform` is more correct for
+ * this entry → pin a per-entry hierarchy with it first, adopt its stored
+ * snapshot, clear the flag. Returns the refreshed entry.
+ */
+export async function applyUserChoice(
+  userId: string,
+  entryId: string,
+  platform: string,
+) {
+  try {
+    const entry = await prisma.libraryEntry.findFirst({
+      where: { id: entryId, userId },
+      include: { states: true },
+    });
+    if (!entry) return null;
+    const state = entry.states.find((s) => s.platform === platform);
+    if (!state) return null;
+
+    const prefs = await loadHierarchyPrefs(userId);
+    const current = effectiveHierarchy(
+      entry.kind as MediaKind,
+      prefs,
+      entry.customHierarchy,
+    );
+    const pinned = [platform, ...current.filter((p) => p !== platform)];
+
+    const updated = await prisma.libraryEntry.update({
+      where: { id: entry.id },
+      data: {
+        customHierarchy: pinned,
+        status: state.status,
+        episode: state.episode,
+        chapter: state.chapter,
+        volume: state.volume,
+        score: state.score,
+        progressSource: state.platform,
+        progressAt: state.progressAt,
+        needsDecision: false,
+      },
+      include: { states: true },
+    });
+    return updated;
+  } catch (err) {
+    console.warn("[library] resolve failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/** Fields a manual edit may touch (kind-checked by the route). */
+export interface ManualEdit {
+  status?: string;
+  episode?: number;
+  chapter?: number;
+  volume?: number;
+}
+
+/**
+ * Manually correct the record from the UI: overwrite the given canonical
+ * fields, stamp `progressSource: "web"` + progressAt = now (so the next
+ * import's "newest wins" rule respects the human edit), and clear any
+ * pending decision — the user just looked at the data. Returns the
+ * refreshed row, or null when the entry isn't theirs.
+ */
+export async function applyManualEdit(
+  userId: string,
+  entryId: string,
+  set: ManualEdit,
+) {
+  try {
+    const existing = await prisma.libraryEntry.findFirst({
+      where: { id: entryId, userId },
+      select: { id: true },
+    });
+    if (!existing) return null;
+    return await prisma.libraryEntry.update({
+      where: { id: entryId },
+      data: {
+        ...set,
+        progressSource: "web",
+        progressAt: new Date(),
+        needsDecision: false,
+      },
+    });
+  } catch (err) {
+    console.warn("[library] manual edit failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/**
+ * Remove one title from the record (states cascade in the schema).
+ * Returns false when the entry isn't theirs — never leaks existence.
+ */
+export async function removeEntry(
+  userId: string,
+  entryId: string,
+): Promise<boolean> {
+  try {
+    const { count } = await prisma.libraryEntry.deleteMany({
+      where: { id: entryId, userId },
+    });
+    return count > 0;
+  } catch (err) {
+    console.warn("[library] remove failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/**
+ * Cheap liveness probe for the library tables — powers the /status
+ * page's "Library storage" line so a pre-migration deployment says so
+ * instead of failing silently in the UI.
+ */
+export async function probeLibraryStorage(): Promise<boolean> {
+  try {
+    await prisma.libraryEntry.findFirst({ take: 1, select: { id: true } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Save the user's own hierarchy order for one kind. */
+export async function saveHierarchyPrefs(
+  userId: string,
+  kind: MediaKind,
+  order: string[],
+): Promise<void> {
+  try {
+    await prisma.userProfile.upsert({
+      where: { userId },
+      create: {
+        userId,
+        ...(kind === "anime"
+          ? { animeHierarchy: order }
+          : { mangaHierarchy: order }),
+      },
+      update:
+        kind === "anime"
+          ? { animeHierarchy: order }
+          : { mangaHierarchy: order },
+    });
+  } catch (err) {
+    console.warn("[library] hierarchy save failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
+/** Title normalization re-export for route-level dedupe checks. */
+export { normalizeTitle };

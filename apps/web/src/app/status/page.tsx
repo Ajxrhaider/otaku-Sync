@@ -16,6 +16,7 @@ import { SETUP_STATUS } from "@/lib/setup-status";
 import { probeDatabase } from "@/lib/status-probe";
 import { getEnvDiagnostics } from "@/lib/env-scan";
 import { checkAuthTables } from "@/lib/auth-tables";
+import { probeLibraryStorage } from "@/lib/library/store";
 
 export const dynamic = "force-dynamic"; // always probe fresh — never cache
 
@@ -94,6 +95,9 @@ export default async function StatusPage() {
   // error" — surface the actual cause (and the one-command fix) here,
   // where operators already look. Never throws; unreachable → no banner.
   const authTables = database === "up" ? await checkAuthTables() : null;
+  // Library tables are additive (turn 36) — a deployment that hasn't run
+  // db:push since then still works everywhere except /library; say so.
+  const libraryReady = database === "up" ? await probeLibraryStorage() : null;
 
   const operational = database === "up";
   const configuredCount = SETUP_STATUS.filter((row) => row.ok).length;
@@ -170,6 +174,33 @@ export default async function StatusPage() {
               until you run <code className="font-mono">pnpm db:push</code> once
               (from the repo root), then restart the dev server.
             </p>
+          </div>
+        )}
+
+        {/* ── Library storage readiness ────────────────────────────── */}
+        {/* Additive tables from the library service: green when migrated,
+            amber with the one-command fix when not. Never throws. */}
+        {libraryReady !== null && (
+          <div
+            role="status"
+            className={`rounded-xl border px-4 py-3 mb-6 text-sm shadow-xl shadow-black/20 ${
+              libraryReady
+                ? "bg-emerald-950/40 border-emerald-900 text-emerald-300"
+                : "bg-amber-950/50 border-amber-800 text-amber-200"
+            }`}
+          >
+            <span className="font-semibold">
+              {libraryReady
+                ? "Library storage: ready"
+                : "Library storage: not migrated yet"}
+            </span>
+            {!libraryReady && (
+              <span className="block mt-1 text-amber-200/80">
+                The record tables (LibraryEntry, per-platform snapshots) need{" "}
+                <code className="font-mono">pnpm db:push</code> — run it once
+                and restart; every other feature keeps working meanwhile.
+              </span>
+            )}
           </div>
         )}
 

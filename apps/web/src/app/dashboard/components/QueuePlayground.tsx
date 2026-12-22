@@ -203,6 +203,50 @@ export function QueuePlayground({
         >
           Clear queue
         </button>
+        <button
+          type="button"
+          disabled={submitting || resolved.length === 0}
+          onClick={async () => {
+            // Drain the reconciled queue through the real push dispatcher:
+            // one merged write per title; failures stay queued for retry.
+            if (submitting) return;
+            setSubmitting(true);
+            setStatus(null);
+            try {
+              const res = await fetch("/api/sync/queue/flush", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+              });
+              const data = await res.json().catch(() => null);
+              if (res.ok) {
+                const failed = (data?.outcomes ?? []).filter(
+                  (o: { ok: boolean }) => !o.ok,
+                );
+                setStatus(
+                  `Flushed ${data.flushed} title(s) to their platforms${
+                    data.kept > 0
+                      ? `, ${data.kept} mutation(s) kept for retry${
+                          failed.length > 0 ? ` (${failed.length} failed)` : ""
+                        }`
+                      : " — queue empty."
+                  }.`,
+                );
+                await refresh();
+              } else {
+                setStatus(`Flush failed (HTTP ${res.status}).`);
+              }
+            } catch (err) {
+              setStatus("Network error — queue not flushed.");
+              console.error("[QueuePlayground] flush failed:", err);
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+          className="bg-sky-600 hover:bg-sky-500 disabled:bg-sky-950 disabled:text-gray-500 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+        >
+          Flush to platforms
+        </button>
       </div>
 
       {status && (

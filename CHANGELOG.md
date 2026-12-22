@@ -8,6 +8,110 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.29] — 2026-12-18
+
+### Added
+
+- **Queue flush — the offline queue's missing exit door**
+  (`POST /api/sync/queue/flush`): drains the reconciled queue through the
+  live push dispatcher as **one merged write per title** (never N
+  conflicting pushes); successful titles leave the queue, failures stay
+  for retry. `flushPlan`/`removeGroup` are pure and unit-tested
+  (`sync-queue.test.ts`, 6 cases incl. idempotent enqueue, the 500 cap,
+  per-field newest-wins resolution). Dashboard playground gains a
+  **Flush to platforms** button with a per-attempt report.
+- **Manual edit of the record** (`POST /api/library/update`): the /library
+  Edit panel writes status + episode/chapter/volume (kind-checked),
+  stamps `progressSource: "web"` with `progressAt = now` so the next
+  import's newest-wins rule respects the human, clears a pending
+  decision, and **fans the corrected truth out to every mapped platform**.
+- **Remove from library** (`POST /api/library/remove`): confirm-then-delete
+  with ownership enforced via `deleteMany({ id, userId })` (states
+  cascade) — foreign ids answer 404, never a delete.
+- **Dashboard library card**: live record pulse (totals, anime/manga
+  split, watching/reading, completed, conflicts-need-decision badge) with
+  an Open library shortcut; hidden on pre-migration deployments.
+- **Status page: library-storage readiness row** — green when the
+  additive tables exist, amber + the `pnpm db:push` fix when not (same
+  posture as the auth-tables banner; probe never throws).
+- **Settings → Library link** in the App section.
+
+### Changed
+
+- **/library UX**: cover thumbnails (lazy `<img>` with an explicit
+  eslint rationale — provider CDNs can't ride next/image's allowlist),
+  letter fallback; inline **Edit** panel per card (status select +
+  kind-aware progress inputs + Save & sync / Cancel / Remove);
+  filters re-laid-out as a responsive 1→2→3→4-column grid for phones;
+  hierarchy editor remounts when the saved order changes so arrow-state
+  never drifts from what's persisted.
+- **Test wiring hardened**: the web test script now globs its suites
+  (`src/lib/*.test.ts` + adapter/library/importer dirs) — new tests are
+  picked up automatically instead of requiring a manual script edit.
+
+### Fixed
+
+- Unused `Platform` import in `sync-queue.ts` (kept lint at zero
+  warnings).
+
+## [0.0.28] — 2026-12-18
+
+### Added
+
+- **Library service — one record of what you're watching and reading,
+  synced across every connected platform** (hub + fan-out, per-media
+  authority):
+  - **Schema** (additive; `pnpm db:push` required): `LibraryEntry` (one
+    row per title, per-user unique `matchKey`, english/romaji/japanese
+    titles, canonical status + episode/chapter/volume/score with
+    `progressSource`/`progressAt`, `needsDecision`, per-entry
+    `customHierarchy`, genre/season/year/format facets, `platformIds`
+    cross-id map), `LibraryPlatformState` (one snapshot per platform),
+    `UserProfile.animeHierarchy`/`mangaHierarchy`.
+  - **Hierarchy policy** (`sync-core/hierarchy.ts` + 6 tests): shipped
+    default **MyAnimeList-first for anime AND manga**, user-configurable
+    per kind (`POST /api/library/hierarchy`), per-entry override wins
+    over both; `moreCorrect()` implements the agreed conflict rule —
+    **newest update decides, strict hierarchy breaks ties, unranked vs
+    unranked asks the user**.
+  - **Merge engine** (`lib/library/merge.ts` + 11 tests): first-adopt,
+    same-platform adopt, >1s-newer wins either direction, otherwise the
+    hierarchy tiebreak → `needsDecision` when it can't decide.
+  - **Cross-platform matching** (`lib/library/match.ts` + 4 tests):
+    rosetta mapping id → stored platform ids and importer cross-ids
+    (AniList `idMal`, Simkl MAL id, MangaBaka source ids) → normalized
+    title — re-imports are idempotent.
+  - **Seven full-library importers** (`lib/library/importers/`): AniList,
+    MyAnimeList, Kitsu, Shikimori, Simkl (anime-only), MangaUpdates,
+    MangaBaka (manga-only) — paged list queries with provider pacing,
+    pure normalize functions under fixture tests; shared Kitsu token
+    helper (`adapters/kitsu-credentials.ts`) used by push and import.
+  - **Fan-out** (`lib/library/fanout.ts` + 4 tests): after an accepted
+    push or a conflict choice, the canonical record pushes to every other
+    mapped platform through `pushMutation` — per-target failures are
+    isolated and reported, never abort the rest.
+  - **API**: `GET /api/library` (record + effective hierarchies),
+    `POST /api/library/import` (all platforms or a subset, 5/min,
+    per-platform outcomes), `POST /api/library/resolve` (ask-user pin →
+    adopt → fan-out), `POST /api/library/hierarchy` (save the user's
+    order); `POST /api/sync/push` gained **`scope:"all"`** (default
+    `"platform"` keeps today's single-provider behavior) which records
+    the mutation and fans it out after the provider accepts.
+  - **`/library` UI**: filter by kind/status/genre/season/year/format +
+    free-text search across all three name forms; group by genre, season,
+    format, status or year; sort by updated/title/progress/score/year;
+    per-platform snapshot chips with the trusted source marked; the
+    ask-user conflict prompt; ▲▼ hierarchy editors for anime and manga;
+    one-click import with per-platform outcomes; honest degraded card
+    when the library tables aren't migrated yet.
+
+### Fixed
+
+- Kitsu library-entry `rating` arrives as a string — coerced before use
+  (a string score produced `NaN` in the record).
+- AniList normalize tolerates absent `title`/score fields (total
+  function — a partial payload never throws).
+
 ## [0.0.27] — 2026-12-18
 
 ### Changed

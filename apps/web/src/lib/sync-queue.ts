@@ -11,6 +11,7 @@
 // sync_queue) so it survives restarts and scales across instances.
 import {
   resolveConflicts,
+  type MediaKind,
   type ProgressMutation,
   type ResolvedProgress,
 } from "@otaku-sync/sync-core";
@@ -65,4 +66,56 @@ export function enqueue(userId: string, mutation: ProgressMutation): boolean {
 /** Drop every queued mutation for a user. */
 export function clearQueue(userId: string): void {
   queueStore.delete(userId);
+}
+
+/**
+ * Remove every queued mutation for one title (platform + externalId +
+ * kind) — used by the flush endpoint after the merged state for that
+ * title was pushed successfully. Returns how many entries were dropped.
+ */
+export function removeGroup(
+  userId: string,
+  platform: string,
+  externalId: string,
+  kind: MediaKind,
+): number {
+  const queue = queueFor(userId);
+  const before = queue.length;
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const m = queue[i];
+    if (
+      m.platform === platform &&
+      m.externalId === externalId &&
+      m.kind === kind
+    ) {
+      queue.splice(i, 1);
+    }
+  }
+  return before - queue.length;
+}
+
+/**
+ * Flush plan: turn the resolved (per-field merged) view into one final
+ * mutation per title — the smallest set of provider writes that lands
+ * exactly the reconciled state. Pure: same input → same output, so the
+ * endpoint stays a thin wrapper and unit tests pin the shape.
+ */
+export function flushPlan(
+  resolved: readonly ResolvedProgress[],
+  now: string,
+): ProgressMutation[] {
+  const out: ProgressMutation[] = [];
+  for (const r of resolved) {
+    if (Object.keys(r.values).length === 0) continue;
+    out.push({
+      id: `flush:${r.platform}:${r.externalId}:${r.kind}:${now}`,
+      platform: r.platform,
+      externalId: r.externalId,
+      kind: r.kind,
+      surface: "web",
+      updatedAt: now,
+      set: { ...r.values },
+    });
+  }
+  return out;
 }

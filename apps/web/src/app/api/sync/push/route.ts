@@ -71,6 +71,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Scope (optional): "platform" (default — one provider, back-compat)
+    // or "all" — after the provider accepts, the update enters the library
+    // record and fans out to every other platform the title lives on
+    // (hierarchy-aware; see lib/library). Read BEFORE parseMutation, whose
+    // schema strips unknown keys.
+    let scope: "platform" | "all" = "platform";
+    if (payload && typeof payload === "object" && "scope" in payload) {
+      const raw = (payload as { scope?: unknown }).scope;
+      if (raw !== "platform" && raw !== "all") {
+        return NextResponse.json(
+          { error: 'scope must be "platform" or "all"' },
+          { status: 400, headers: syncCorsHeaders },
+        );
+      }
+      scope = raw;
+    }
+
     // Boundary validation — throws a ZodError with human-readable issues.
     let mutation;
     try {
@@ -87,6 +104,39 @@ export async function POST(request: NextRequest) {
     }
 
     const outcome = await pushMutation(session.user.id, mutation);
+
+    // scope:"all" — record it and fan out. Best-effort by design: the
+    // provider already accepted (that's the 200/4xx above); library or
+    // fan-out problems are reported in `sync`, never as a new failure.
+    let sync: Record<string, unknown> | undefined;
+    if (scope === "all") {
+      try {
+        const { loadHierarchyPrefs, ingestProgress } =
+          await import("@/lib/library/store");
+        const { fanOutEntry } = await import("@/lib/library/fanout");
+        const prefs = await loadHierarchyPrefs(session.user.id);
+        const ingested = outcome.ok
+          ? await ingestProgress(session.user.id, mutation, prefs)
+          : null;
+        let fanout: unknown[] = [];
+        if (ingested) {
+          const { prisma } = await import("@otaku-sync/db");
+          const entry = await prisma.libraryEntry.findUnique({
+            where: { id: ingested.entryId },
+          });
+          if (entry) {
+            fanout = await fanOutEntry(session.user.id, entry, {
+              except: mutation.platform,
+            });
+          }
+        }
+        sync = { ingested, fanout };
+      } catch (err) {
+        console.warn("[sync-push] scope=all library sync failed:", err);
+        sync = { error: "Library sync unavailable" };
+      }
+    }
+
     return NextResponse.json(
       outcome.ok
         ? {
@@ -95,6 +145,7 @@ export async function POST(request: NextRequest) {
             externalId: mutation.externalId,
             appliedAt: outcome.result?.appliedAt,
             remoteId: outcome.result?.remoteId,
+            ...(sync ? { sync } : {}),
           }
         : { success: false, error: outcome.error },
       { status: outcome.httpStatus, headers: syncCorsHeaders },
