@@ -69,6 +69,13 @@ const TRACKERS = [
     connectHref: "/api/connect/mangabaka",
   },
   {
+    platform: "animeoshi",
+    name: "AnimeOshi",
+    initials: "AO",
+    accent: "bg-red-600",
+    connectHref: "/api/connect/animeoshi",
+  },
+  {
     platform: "mangaupdates",
     name: "MangaUpdates",
     initials: "MU",

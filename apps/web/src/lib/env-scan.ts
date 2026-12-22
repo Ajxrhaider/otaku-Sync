@@ -101,6 +101,9 @@ const CREDENTIAL_KEYS = [
   // default — same rule as Simkl/Shikimori).
   "MANGABAKA_CLIENT_ID",
   "MANGABAKA_CLIENT_SECRET",
+  // AnimeOshi public client — no secret exists; redirect ships with a
+  // template default, so only the issued client id can be "empty".
+  "ANIMEOSHI_CLIENT_ID",
   "AUTH_SECRET",
 ] as const;
 

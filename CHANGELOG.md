@@ -8,6 +8,52 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.24] — 2026-12-21
+
+### Added
+
+- **AnimeOshi integration (sign-in + tracker connect)** — eighth
+  platform and the sixth OAuth flow, closing the viable set of the
+  final four platforms (AniDB and Anime-Planet remain documented as
+  blocked). Contract reverse-engineered from the reference
+  integration (MALSync PR #4224, merged 2026-11-02) and verified
+  against the live consent page:
+  - **Public client + PKCE S256** — `ANIMEOSHI_CLIENT_ID` +
+    `ANIMEOSHI_REDIRECT_URI` only (there is **no client secret** and
+    the flow sends **no scope parameter**; the reference sends none
+    and the provider documents none). Consent
+    `www.animeoshi.com/oauth/consent`, token
+    `www.animeoshi.com/api/anime/v1/oauth/token`, identity
+    `GET …/external/profile` → `username` (stable account key).
+  - **No self-serve developer portal** — client_ids are issued by the
+    AnimeOshi team (MALSync's is the literal string `malsync`);
+    README/.env.example say exactly that instead of inventing a
+    registration URL.
+  - `lib/animeoshi.ts` — exchange/refresh/profile with the reference's
+    exact four token fields (public client), `AnimeoshiAuthError` for
+    401/403, identifying User-Agent.
+  - `lib/animeoshi-refresh.ts` — refresh semantics matching the
+    provider's unpublished token lifetime: trust the stored access
+    token until a known expiry passes (5-min buffer) or the API
+    rejects it (401 → rotate-once, MALSync behavior); conditional
+    persist + conflict re-read so concurrent rotations never clobber
+    the newer pair.
+  - `api/connect/animeoshi[/callback]` — the shared OAuth template:
+    15 starts/min/IP, state+verifier cookies (HttpOnly/lax/600s),
+    booleans-only handshake log, dual-purpose contract (signed-out →
+    provision + auto-link via
+    `animeoshi-<username>@users.otaku-sync.local`; signed-in → link),
+    303 → `/dashboard?connected=animeoshi`.
+  - Wired through: 2-key landing gate + red button + flash, dashboard
+    AnimeOshi card (AO), `ALLOWED_PLATFORMS` on DELETE + Test (profile
+    probe with 401 → rotate → retry), setup-status row,
+    `providers.animeoshi` health, Settings label/order, env-scan +
+    next.config `CREDENTIAL_KEYS`, doctor optional/empty lists
+    (half-pair check deliberately skipped — pairing the id with the
+    pre-filled redirect would flag every fresh install), both
+    `.env.example` blocks, README setup row 9 (Vercel→11), docs key +
+    ROUTES + registration tables, feature-audit rows.
+
 ## [0.0.23] — 2026-12-21
 
 ### Added
