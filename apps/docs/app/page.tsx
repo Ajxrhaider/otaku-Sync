@@ -140,6 +140,11 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
     purpose: "Webhook-style episode push to AniList (extension)",
   },
   {
+    route: "POST /api/sync/push",
+    purpose:
+      "Multi-platform sync push — dispatches a sync-core ProgressMutation to the adapter registry (7 platforms)",
+  },
+  {
     route: "GET /api/sync/history",
     purpose: "10 most recent SyncActivity rows",
   },

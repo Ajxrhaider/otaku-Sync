@@ -41,10 +41,7 @@ test("registering the same platform twice throws", () => {
 
 test("fetching an unregistered platform throws a helpful error", () => {
   const reg = new AdapterRegistry();
-  assert.throws(
-    () => reg.get("anime-oshi"),
-    /No adapter registered for: anime-oshi/,
-  );
+  assert.throws(() => reg.get("anidb"), /No adapter registered for: anidb/);
 });
 
 test("the shared default registry exists and starts empty", () => {
@@ -55,15 +52,18 @@ test("the shared default registry exists and starts empty", () => {
 test("applyProgress result carries the mutation timestamp", async () => {
   const reg = new AdapterRegistry();
   reg.register(fakeAdapter("simkl"));
-  const result = await reg.get("simkl").applyProgress({
-    id: "x",
-    platform: "simkl",
-    externalId: "9",
-    kind: "anime",
-    surface: "web",
-    updatedAt: "2026-12-18T00:00:00Z",
-    set: { episode: 1 },
-  });
+  const result = await reg.get("simkl").applyProgress(
+    {
+      id: "x",
+      platform: "simkl",
+      externalId: "9",
+      kind: "anime",
+      surface: "web",
+      updatedAt: "2026-12-18T00:00:00Z",
+      set: { episode: 1 },
+    },
+    { userId: "user-1" },
+  );
   assert.equal(result.ok, true);
   assert.equal(result.appliedAt, "2026-12-18T00:00:00Z");
 });

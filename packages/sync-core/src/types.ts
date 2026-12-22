@@ -3,7 +3,12 @@
 // these shapes inside an app. (Same pattern as Voix ERP's shared/ modules:
 // code imported by every surface "so behaviour cannot drift".)
 
-/** The ten tracking services Otaku Sync unifies (Anime Oshi added 2026-12). */
+/**
+ * The tracking services Otaku Sync unifies. AnimeOshi was removed 2026-12
+ * (integration reverted in 0.0.25 until a team-issued client_id exists);
+ * anidb/anime-planet stay in the model as documented-blocked targets so
+ * clients can name them and the dispatcher answers "no adapter" honestly.
+ */
 export const PLATFORMS = [
   "anilist",
   "myanimelist",
@@ -14,7 +19,6 @@ export const PLATFORMS = [
   "anidb",
   "anime-planet",
   "mangabaka",
-  "anime-oshi",
 ] as const;
 export type Platform = (typeof PLATFORMS)[number];
 

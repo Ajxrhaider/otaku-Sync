@@ -8,6 +8,44 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.26] — 2026-12-18
+
+### Added
+
+- **Sync push engine (multi-platform library writes)** — the documented
+  follow-up to the connect flows, shipped as `POST /api/sync/push`:
+  - **`@otaku-sync/sync-core` adapter contract activated** —
+    `PlatformAdapter.applyProgress(mutation, ctx)` now carries an
+    `ApplyContext` (whose stored credentials to use; mutations stay
+    user-less on the wire so mobile/desktop/extension serialize the same
+    shape), and the dead `anime-oshi` platform was dropped from
+    `PLATFORMS` (integration reverted in 0.0.25).
+  - **Seven platform adapters** (`lib/trackers/adapters/`), reverse-
+    engineered from the reference integrations (MALSync single.ts
+    `_sync()` for AniList/MAL/Kitsu/Shikimori/Simkl/MangaBaka; Mihon's
+    `MangaUpdatesApi.kt` for MU): AniList `SaveMediaListEntry` (dynamic
+    GraphQL variables — an omitted field must never arrive as null),
+    MAL `PUT /{anime|manga}/{id}/my_list_status` (form-urlencoded, kind-
+    split fields), Kitsu library-entries POST/PATCH (JSON:API), Shikimori
+    `v2/user_rates` POST/PUT (existing rate spread back so progress-only
+    pushes never clobber status/score), Simkl `add-to-list` +
+    `sync/history` delta add/remove (idempotent 1..N fallback when the
+    watchlist carries no count), MangaUpdates `lists/series[/update]`
+    (array bodies, numeric list ids 0–4, 412 → throttled), MangaBaka
+    `my/library/{seriesId}` PATCH/POST.
+  - **Honest capability handling** — anidb/anime-planet answer 501 (no
+    adapter), Simkl/MU/MangaBaka reject the wrong media kind with 400,
+    missing credentials → 403, provider rejections → 502 (bodies logged,
+    never echoed); `SyncActivity` audit rows (PUSHED/FAILED_UPDATE).
+  - **Shared status vocabulary** — one pure `status-maps.ts` table per
+    platform (MAL anime≠manga, Simkl `hold`/`plantowatch`, MU list ids,
+    MangaBaka `plan_to_read`) with round-trip unit tests.
+  - **Token read-through** — adapters reuse the existing `getValid*`
+    refresh helpers (MAL/Simkl/Shikimori/MangaBaka) plus a matching
+    Kitsu rotation; AniList/MU use their stored tokens as-is.
+  - Origin guard + CORS headers extracted to `lib/origin-guard.ts`
+    (shared with the legacy `POST /api/sync` webhook, unchanged).
+
 ## [0.0.25] — 2026-12-18
 
 ### Removed

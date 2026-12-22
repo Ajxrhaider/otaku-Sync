@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/rate-limit.test.ts",
+    "test": "tsx --test src/lib/rate-limit.test.ts src/lib/trackers/adapters/status-maps.test.ts",
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {
