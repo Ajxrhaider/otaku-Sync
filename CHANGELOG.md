@@ -8,6 +8,34 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.30] — 2026-12-18
+
+### Added
+
+- **Boot-time auth-tables probe** (`src/instrumentation.ts`): one line
+  the moment any server instance starts — `auth tables OK` /
+  `auth tables missing (…) — run: pnpm db:push` /
+  `database unreachable — check DATABASE_URL` — so a fresh clone learns
+  about a never-pushed schema before the first sign-in instead of from a
+  stack trace. Never throws, races a 4 s timeout (a hanging database
+  cannot stall startup), prints table names and statuses only.
+- **Actionable auth logger** (`auth.ts`): a NextAuth `logger.error`
+  override — `AdapterError`/`SessionTokenError` now print as ONE compact
+  line each with the root-cause message plus a ONE-SHOT probe-backed
+  `[auth][hint]` naming the fix (`pnpm db:push` / `DATABASE_URL` /
+  `pnpm preflight`). Replaces ~100 lines of duplicated node_modules
+  stacks per page load (the exact noise a stale session cookie produced
+  on every render). Other error codes keep their stack.
+
+### Fixed
+
+- **Cause-chain loss for non-Error rejects**: the Neon serverless driver
+  rejects with a plain object (`{ message: "Received network error…" }`),
+  not an `Error`, so an `instanceof Error`-only walk dropped the only
+  human-readable line the failure had. The walker now unwraps Auth.js's
+  `{ err, …meta }` wrappers and reads `.message`/`.msg` off plain
+  objects — verified against the real adapter failure shape.
+
 ## [0.0.29] — 2026-12-18
 
 ### Added
