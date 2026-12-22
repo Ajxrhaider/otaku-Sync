@@ -57,6 +57,7 @@ model User {
   profile       UserProfile?
   credentials   TrackerCredential[]
   syncActivities SyncActivity[]
+  libraryEntries LibraryEntry[]
 
   @@map("users")
 }
@@ -118,6 +119,10 @@ model UserProfile {
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   themePreference String  @default("dark")
   primaryTracker  String   @default("anilist") // Fallback source of truth for display
+  // Per-user platform authority hierarchies (most-correct first). NULL = use
+  // sync-core's shipped defaults (anime: MAL first; manga: MAL first too).
+  animeHierarchy  String[] @default([])
+  mangaHierarchy  String[] @default([])
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -216,4 +221,85 @@ model SyncActivity {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ===========================================================================
+// 4. THE LIBRARY — the service's own record of what the user is watching and
+//    reading. One row per title per user; per-platform snapshots live in
+//    LibraryPlatformState; the canonical fields are the merge winner under
+//    the user's (or entry's) platform hierarchy: newest update first,
+//    hierarchy breaks ties, unranked-vs-unranked escalates to the user
+//    (needsDecision).
+// ===========================================================================
+
+model LibraryEntry {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Cross-platform identity: mappingId when the rosetta-stone row is known,
+  // otherwise a normalized-title fallback. UNIQUE per user — the import
+  // upserts on it, so re-importing never duplicates a title.
+  matchKey       String
+  mappingId      String?
+  kind           String   // 'anime' | 'manga' (MediaKind)
+
+  // Display titles — all three names when a provider supplied them.
+  title          String   // Primary display (English when known, else romaji)
+  titleRomaji    String?
+  titleEnglish   String?
+  titleJapanese  String?
+
+  // Canonical record (merge winner)
+  status         String?  // WatchStatus: planned|watching|completed|paused|dropped
+  episode        Int?
+  chapter        Int?
+  volume         Int?
+  score          Float?   // 0-10
+  progressSource String   // Platform whose snapshot currently defines the above
+  progressAt     DateTime? // Provider timestamp of the winning snapshot
+  needsDecision  Boolean  @default(false) // hierarchy tie → ask the user
+  customHierarchy String[] @default([]) // Per-entry authority override (most-correct first)
+
+  // Metadata for grouping/filtering/sorting in the library UI
+  genres         String[] @default([])
+  season         String?  // winter|spring|summer|fall
+  year           Int?
+  format         String?  // TV|movie|OVA|manga|manhwa|...
+  mediaStatus    String?  // airing|publishing|finished|...
+  totalEpisodes  Int?
+  totalChapters  Int?
+  totalVolumes   Int?
+  coverUrl       String?
+
+  // { platform: externalId } — the platforms this title exists on for this user
+  platformIds    Json     @default("{}")
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  states         LibraryPlatformState[]
+
+  @@unique([userId, matchKey])
+  @@index([userId, kind])
+  @@index([userId, needsDecision])
+}
+
+// What ONE platform currently says about a library entry. Snapshots, not
+// mutations: import and push both upsert these, then merge against the
+// entry's canonical fields.
+model LibraryPlatformState {
+  id           String   @id @default(cuid())
+  entryId      String
+  entry        LibraryEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  platform     String
+  externalId   String?
+  status       String?
+  episode      Int?
+  chapter      Int?
+  volume       Int?
+  score        Float?   // 0-10
+  progressAt   DateTime? // Provider's per-item updated_at when it has one
+  updatedAt    DateTime @updatedAt
+
+  @@unique([entryId, platform])
 }

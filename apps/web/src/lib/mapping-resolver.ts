@@ -187,3 +187,108 @@ export async function findOrCreateAnimeMapping(query: LookupQuery) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Library matching: the mapping ROW id (cuid) for a platform id, either kind.
+// Used by the library import to build `mapping:<id>` match keys so the same
+// title imported from two platforms lands on one record. Returns null when
+// the platform has no id column, the id isn't numeric where the column is
+// numeric (MangaUpdates base36 codes), or no row exists.
+// ---------------------------------------------------------------------------
+
+const LIBRARY_MAPPING_FIELDS: Record<
+  string,
+  | {
+      kind: "anime";
+      field:
+        | "anilistId"
+        | "malId"
+        | "kitsuId"
+        | "simklId"
+        | "shikimoriId"
+        | "anidbId";
+    }
+  | {
+      kind: "manga";
+      field:
+        | "anilistId"
+        | "malId"
+        | "kitsuId"
+        | "shikimoriId"
+        | "mangaupdatesId"
+        | "mangabakaId";
+    }
+> = {
+  anilist: { kind: "anime", field: "anilistId" },
+  myanimelist: { kind: "anime", field: "malId" },
+  mal: { kind: "anime", field: "malId" },
+  kitsu: { kind: "anime", field: "kitsuId" },
+  simkl: { kind: "anime", field: "simklId" },
+  shikimori: { kind: "anime", field: "shikimoriId" },
+  anidb: { kind: "anime", field: "anidbId" },
+};
+
+const LIBRARY_MAPPING_FIELDS_MANGA: Record<
+  string,
+  {
+    field:
+      | "anilistId"
+      | "malId"
+      | "kitsuId"
+      | "shikimoriId"
+      | "mangaupdatesId"
+      | "mangabakaId";
+  }
+> = {
+  anilist: { field: "anilistId" },
+  myanimelist: { field: "malId" },
+  mal: { field: "malId" },
+  kitsu: { field: "kitsuId" },
+  shikimori: { field: "shikimoriId" },
+  mangaupdates: { field: "mangaupdatesId" },
+  mangabaka: { field: "mangabakaId" },
+};
+
+/**
+ * Mapping row id for (kind, platform, externalId), or null.
+ * String-id columns (mangabakaId) take the raw value; numeric columns only
+ * accept parseable integers (MU base36 codes fall back to title matching).
+ */
+export async function findLibraryMappingId(
+  kind: "anime" | "manga",
+  platform: string,
+  externalId: string,
+): Promise<string | null> {
+  const numeric = Number(externalId);
+  const isInt = Number.isInteger(numeric) && numeric > 0;
+  try {
+    if (kind === "manga") {
+      const spec = LIBRARY_MAPPING_FIELDS_MANGA[platform];
+      if (!spec) return null;
+      if (spec.field === "mangabakaId") {
+        const match = await prisma.mangaMapping.findFirst({
+          where: { mangabakaId: externalId },
+          select: { id: true },
+        });
+        return match?.id ?? null;
+      }
+      if (!isInt) return null;
+      const match = await prisma.mangaMapping.findFirst({
+        where: { [spec.field]: numeric },
+        select: { id: true },
+      });
+      return match?.id ?? null;
+    }
+    const spec = LIBRARY_MAPPING_FIELDS[platform];
+    if (!spec || spec.kind !== "anime") return null;
+    if (!isInt) return null;
+    const match = await prisma.animeMapping.findFirst({
+      where: { [spec.field]: numeric },
+      select: { id: true },
+    });
+    return match?.id ?? null;
+  } catch {
+    // Mapping table not provisioned in this deployment → title fallback.
+    return null;
+  }
+}

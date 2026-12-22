@@ -11,49 +11,16 @@ import type {
   PlatformAdapter,
   ProgressMutation,
 } from "@otaku-sync/sync-core";
-import { prisma } from "@otaku-sync/db";
-import {
-  KITSU_API_BASE,
-  kitsuExpiryDate,
-  refreshKitsuToken,
-} from "@/lib/kitsu";
+import { KITSU_API_BASE } from "@/lib/kitsu";
 import {
   derivedCreateStatus,
   fromProviderStatus,
   toProviderStatus,
 } from "./status-maps";
 import { fail, ok, providerFetch, remoteMutation } from "./http";
+import { getValidKitsuToken } from "./kitsu-credentials";
 
 const JSONAPI = "application/vnd.api+json";
-
-/** Read-through token accessor (mirror of lib/*-refresh.ts helpers). */
-async function getValidKitsuToken(userId: string): Promise<string | null> {
-  try {
-    const credential = await prisma.trackerCredential.findUnique({
-      where: { userId_platform: { userId, platform: "kitsu" } },
-      select: { access_token: true, refresh_token: true, expires_at: true },
-    });
-    if (!credential) return null;
-    const isExpired =
-      new Date(Date.now() + 5 * 60_000) >= new Date(credential.expires_at ?? 0);
-    if (!isExpired) return credential.access_token;
-    if (!credential.refresh_token) return credential.access_token;
-    const tokens = await refreshKitsuToken(credential.refresh_token);
-    if (!tokens) return null;
-    await prisma.trackerCredential.update({
-      where: { userId_platform: { userId, platform: "kitsu" } },
-      data: {
-        access_token: tokens.accessToken,
-        refresh_token: tokens.refreshToken,
-        expires_at: kitsuExpiryDate(tokens),
-      },
-    });
-    return tokens.accessToken;
-  } catch (err) {
-    console.error("[sync-push] Kitsu token rotation failed:", err);
-    return null;
-  }
-}
 
 async function kitsuUserId(token: string): Promise<string | null> {
   const res = await providerFetch(`${KITSU_API_BASE}/users?filter[self]=true`, {

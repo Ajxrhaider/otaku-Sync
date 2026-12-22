@@ -200,6 +200,14 @@ export default async function DashboardPage({
               />
             )}
 
+            {/* Library — the watch/read record (hierarchy sync) */}
+            <Link
+              href="/library"
+              className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+            >
+              Library
+            </Link>
+
             {/* Status — public health page; internal route → Next Link */}
             <Link
               href="/status"

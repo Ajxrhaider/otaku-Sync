@@ -1,0 +1,935 @@
+"use client";
+// apps/web/src/app/library/library-view.tsx
+//
+// The interactive record: filter (genre/season/year/format/status/kind +
+// free text), group (genre/season/format/status/year), sort (updated/
+// title/progress/score/year), all three name forms per title, per-platform
+// snapshots side by side, the ask-user conflict prompt, per-user hierarchy
+// editors (anime + manga), and full-library import with per-platform
+// outcomes. Server data flows in as props; every mutation POSTs to the
+// /api/library routes and revalidates with router.refresh().
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
+// ── Serialized shapes (Dates arrive as ISO strings) ─────────────────────
+export interface PlatformStateJson {
+  platform: string;
+  status: string | null;
+  episode: number | null;
+  chapter: number | null;
+  volume: number | null;
+  score: number | null;
+  progressAt: string | null;
+  updatedAt: string;
+}
+
+export interface LibraryEntryJson {
+  id: string;
+  kind: string;
+  title: string;
+  titleRomaji: string | null;
+  titleEnglish: string | null;
+  titleJapanese: string | null;
+  status: string | null;
+  episode: number | null;
+  chapter: number | null;
+  volume: number | null;
+  score: number | null;
+  progressSource: string;
+  progressAt: string | null;
+  needsDecision: boolean;
+  customHierarchy: string[];
+  genres: string[];
+  season: string | null;
+  year: number | null;
+  format: string | null;
+  mediaStatus: string | null;
+  totalEpisodes: number | null;
+  totalChapters: number | null;
+  totalVolumes: number | null;
+  coverUrl: string | null;
+  platformIds: Record<string, string>;
+  states: PlatformStateJson[];
+  updatedAt: string;
+}
+
+interface Props {
+  entries: LibraryEntryJson[];
+  hierarchies: { anime: string[]; manga: string[] };
+  preferences: { anime: string[]; manga: string[] };
+  connected: string[];
+  degraded: boolean;
+}
+
+// ── Display vocabularies ────────────────────────────────────────────────
+const PLATFORM_LABELS: Record<string, string> = {
+  myanimelist: "MyAnimeList",
+  anilist: "AniList",
+  kitsu: "Kitsu",
+  simkl: "Simkl",
+  shikimori: "Shikimori",
+  mangaupdates: "MangaUpdates",
+  mangabaka: "MangaBaka",
+  anidb: "AniDB",
+  "anime-planet": "Anime-Planet",
+};
+
+const platformLabel = (p: string) => PLATFORM_LABELS[p] ?? p;
+
+/** Shared vocabulary, kind-aware wording (manga reads, anime watches). */
+function statusLabel(status: string | null, kind: string): string {
+  if (!status) return "—";
+  if (status === "watching") return kind === "manga" ? "Reading" : "Watching";
+  if (status === "planned")
+    return kind === "manga" ? "Plan to read" : "Plan to watch";
+  if (status === "paused") return kind === "manga" ? "On hold" : "On hold";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  watching: "bg-emerald-900/60 text-emerald-300 border-emerald-800",
+  completed: "bg-sky-900/60 text-sky-300 border-sky-800",
+  planned: "bg-gray-800 text-gray-300 border-gray-700",
+  paused: "bg-amber-900/50 text-amber-300 border-amber-800",
+  dropped: "bg-rose-950/70 text-rose-300 border-rose-900",
+};
+
+function progressText(e: LibraryEntryJson): string {
+  if (e.kind === "manga") {
+    const ch = e.chapter != null ? `Ch. ${e.chapter}` : null;
+    const vol = e.volume != null ? `Vol. ${e.volume}` : null;
+    const parts = [ch, vol].filter(Boolean).join(" · ");
+    const total = e.totalChapters != null ? ` / ${e.totalChapters}` : "";
+    return parts
+      ? `${parts}${ch && e.totalChapters != null ? total : ""}`
+      : "—";
+  }
+  if (e.episode == null) return "—";
+  return e.totalEpisodes != null
+    ? `Ep. ${e.episode} / ${e.totalEpisodes}`
+    : `Ep. ${e.episode}`;
+}
+
+const SEASON_LABELS: Record<string, string> = {
+  winter: "Winter",
+  spring: "Spring",
+  summer: "Summer",
+  fall: "Fall",
+};
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "unknown time";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "unknown time";
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+// ── Toolbar select (native, accessible) ─────────────────────────────────
+function ToolbarSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-xs text-gray-400">
+      <span>{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="bg-gray-900 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// ── Hierarchy editor (up/down reorder, save per kind) ───────────────────
+function HierarchyEditor({
+  hierarchies,
+  onSave,
+  saving,
+}: {
+  hierarchies: { anime: string[]; manga: string[] };
+  onSave: (kind: "anime" | "manga", order: string[]) => Promise<void>;
+  saving: boolean;
+}) {
+  const [anime, setAnime] = useState<string[]>(hierarchies.anime);
+  const [manga, setManga] = useState<string[]>(hierarchies.manga);
+
+  const move = (
+    kind: "anime" | "manga",
+    list: string[],
+    set: (v: string[]) => void,
+    index: number,
+    dir: -1 | 1,
+  ) => {
+    const next = [...list];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    set(next);
+  };
+
+  const renderList = (
+    kind: "anime" | "manga",
+    list: string[],
+    set: (v: string[]) => void,
+  ) => (
+    <div className="space-y-2">
+      {list.map((p, i) => (
+        <div
+          key={p}
+          className="flex items-center gap-2 bg-gray-900 border border-gray-800 rounded-lg px-3 py-2"
+        >
+          <span className="text-xs font-mono text-gray-500 w-5">{i + 1}</span>
+          <span className="flex-1 text-sm text-gray-200">
+            {platformLabel(p)}
+            {i === 0 && (
+              <span className="ml-2 text-[10px] uppercase tracking-wide text-indigo-400">
+                most correct
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label={`Move ${platformLabel(p)} up`}
+            onClick={() => move(kind, list, set, i, -1)}
+            disabled={i === 0 || saving}
+            className="text-gray-400 hover:text-gray-100 disabled:opacity-30 px-2"
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            aria-label={`Move ${platformLabel(p)} down`}
+            onClick={() => move(kind, list, set, i, 1)}
+            disabled={i === list.length - 1 || saving}
+            className="text-gray-400 hover:text-gray-100 disabled:opacity-30 px-2"
+          >
+            ▼
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onSave(kind, list)}
+        disabled={saving}
+        className="w-full text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg px-4 py-2 transition-colors"
+      >
+        {saving ? "Saving…" : `Save ${kind} hierarchy`}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="mb-6 bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5">
+      <h2 className="font-semibold mb-1">Platform hierarchy</h2>
+      <p className="text-sm text-gray-400 mb-4">
+        When services disagree, the platform higher in this list wins — unless a
+        newer update overrides it, or an entry has its own pinned order. Drag
+        with ▲▼; most correct first.
+      </p>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div>
+          <h3 className="text-sm font-semibold text-gray-300 mb-2">
+            Anime authority
+          </h3>
+          {renderList("anime", anime, setAnime)}
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold text-gray-300 mb-2">
+            Manga authority
+          </h3>
+          {renderList("manga", manga, setManga)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Conflict prompt (ask-user escalation) ───────────────────────────────
+function ConflictPrompt({
+  entry,
+  onChoose,
+  busy,
+}: {
+  entry: LibraryEntryJson;
+  onChoose: (platform: string) => Promise<void>;
+  busy: boolean;
+}) {
+  const ordered = [...entry.states].sort((a, b) =>
+    // Newest snapshot first — the user sees recency, then decides.
+    (b.progressAt ?? b.updatedAt).localeCompare(a.progressAt ?? a.updatedAt),
+  );
+  return (
+    <div
+      role="alert"
+      className="mt-3 bg-amber-950/50 border border-amber-800 rounded-lg p-3 sm:p-4"
+    >
+      <p className="text-sm font-semibold text-amber-200 mb-1">
+        Which record is more correct?
+      </p>
+      <p className="text-xs text-amber-300/80 mb-3">
+        Neither recency nor your hierarchy could decide this one — pick the
+        platform that&apos;s right for {entry.title}. Your choice pins the order
+        for this entry and syncs the others.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {ordered.map((s) => (
+          <button
+            key={s.platform}
+            type="button"
+            disabled={busy}
+            onClick={() => onChoose(s.platform)}
+            className="text-left bg-gray-950/70 hover:bg-gray-900 border border-amber-800/70 rounded-lg px-3 py-2 transition-colors disabled:opacity-50"
+          >
+            <span className="block text-xs font-semibold text-amber-200">
+              {platformLabel(s.platform)}
+            </span>
+            <span className="block text-xs text-gray-300">
+              {statusLabel(s.status, entry.kind)} ·{" "}
+              {entry.kind === "manga"
+                ? s.chapter != null
+                  ? `Ch. ${s.chapter}`
+                  : "—"
+                : s.episode != null
+                  ? `Ep. ${s.episode}`
+                  : "—"}
+              {s.score != null ? ` · ★${s.score}` : ""}
+            </span>
+            <span className="block text-[10px] text-gray-500">
+              updated {formatDate(s.progressAt ?? s.updatedAt)}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Main view ───────────────────────────────────────────────────────────
+export function LibraryView({
+  entries,
+  hierarchies,
+  preferences,
+  connected,
+  degraded,
+}: Props) {
+  const router = useRouter();
+  const [kind, setKind] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [genre, setGenre] = useState("all");
+  const [season, setSeason] = useState("all");
+  const [year, setYear] = useState("all");
+  const [format, setFormat] = useState("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("updated");
+  const [group, setGroup] = useState("none");
+  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const [showEditor, setShowEditor] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [importOutcomes, setImportOutcomes] = useState<
+    Array<{
+      platform: string;
+      fetched: number;
+      ingested: number;
+      conflicts: number;
+      error?: string;
+    }>
+  >([]);
+  const [importing, setImporting] = useState(false);
+  const [resolveBusy, setResolveBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const refresh = () => router.refresh();
+
+  // Facet unions (computed once per data load).
+  const facets = useMemo(() => {
+    const genres = new Set<string>();
+    const seasons = new Set<string>();
+    const years = new Set<number>();
+    const formats = new Set<string>();
+    for (const e of entries) {
+      e.genres.forEach((g) => genres.add(g));
+      if (e.season) seasons.add(e.season);
+      if (e.year != null) years.add(e.year);
+      if (e.format) formats.add(e.format);
+    }
+    return {
+      genres: [...genres].sort(),
+      seasons: ["winter", "spring", "summer", "fall"].filter((s) =>
+        seasons.has(s),
+      ),
+      years: [...years].sort((a, b) => b - a),
+      formats: [...formats].sort(),
+    };
+  }, [entries]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out = entries.filter((e) => {
+      if (kind !== "all" && e.kind !== kind) return false;
+      if (status !== "all" && e.status !== status) return false;
+      if (genre !== "all" && !e.genres.includes(genre)) return false;
+      if (season !== "all" && e.season !== season) return false;
+      if (year !== "all" && String(e.year) !== year) return false;
+      if (format !== "all" && e.format !== format) return false;
+      if (conflictsOnly && !e.needsDecision) return false;
+      if (q) {
+        const hay = [e.title, e.titleEnglish, e.titleRomaji, e.titleJapanese]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const progressOf = (e: LibraryEntryJson) =>
+      e.kind === "manga" ? (e.chapter ?? -1) : (e.episode ?? -1);
+    out.sort((a, b) => {
+      switch (sort) {
+        case "title":
+          return a.title.localeCompare(b.title);
+        case "progress":
+          return progressOf(b) - progressOf(a);
+        case "score":
+          return (b.score ?? -1) - (a.score ?? -1);
+        case "year":
+          return (b.year ?? -1) - (a.year ?? -1);
+        default:
+          return b.updatedAt.localeCompare(a.updatedAt);
+      }
+    });
+    return out;
+  }, [
+    entries,
+    kind,
+    status,
+    genre,
+    season,
+    year,
+    format,
+    query,
+    sort,
+    conflictsOnly,
+  ]);
+
+  const groups = useMemo(() => {
+    if (group === "none") return [{ key: "", items: filtered }];
+    const map = new Map<string, LibraryEntryJson[]>();
+    for (const e of filtered) {
+      let key: string;
+      switch (group) {
+        case "genre":
+          key = e.genres[0] ?? "Ungenred";
+          break;
+        case "season":
+          key = e.season
+            ? `${SEASON_LABELS[e.season] ?? e.season} ${e.year ?? ""}`.trim()
+            : "No season";
+          break;
+        case "format":
+          key = e.format ?? "Unknown format";
+          break;
+        case "status":
+          key = statusLabel(e.status, e.kind);
+          break;
+        case "year":
+          key = e.year != null ? String(e.year) : "Unknown year";
+          break;
+        default:
+          key = "";
+      }
+      const bucket = map.get(key);
+      if (bucket) bucket.push(e);
+      else map.set(key, [e]);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([key, items]) => ({ key, items }));
+  }, [filtered, group]);
+
+  const conflictCount = entries.filter((e) => e.needsDecision).length;
+
+  async function runImport() {
+    setImporting(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/library/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        outcomes?: typeof importOutcomes;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice(data.error ?? "Import failed");
+      } else {
+        setImportOutcomes(data.outcomes ?? []);
+        setNotice(null);
+      }
+      refresh();
+    } catch {
+      setNotice("Import failed — is the server reachable?");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function resolveChoice(entryId: string, platform: string) {
+    setResolveBusy(true);
+    try {
+      const res = await fetch("/api/library/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryId, platform }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setNotice(data.error ?? "Could not save your choice");
+      } else {
+        setNotice(`Saved — ${platformLabel(platform)} wins for that title.`);
+      }
+      refresh();
+    } catch {
+      setNotice("Could not save your choice");
+    } finally {
+      setResolveBusy(false);
+    }
+  }
+
+  async function saveHierarchy(orderKind: "anime" | "manga", order: string[]) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/library/hierarchy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: orderKind, order }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setNotice(
+        res.ok
+          ? `${orderKind === "anime" ? "Anime" : "Manga"} hierarchy saved.`
+          : (data.error ?? "Could not save hierarchy"),
+      );
+      refresh();
+    } catch {
+      setNotice("Could not save hierarchy");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const importable = connected.length > 0;
+
+  return (
+    <div>
+      {/* ── Degraded (no migration yet) ─────────────────────────────── */}
+      {degraded && (
+        <div
+          role="alert"
+          className="mb-6 bg-gray-900 border border-amber-800 rounded-xl p-4 text-sm text-gray-300"
+        >
+          <strong className="text-amber-300">
+            Library storage isn&apos;t set up yet.
+          </strong>{" "}
+          Run <code className="font-mono text-indigo-300">pnpm db:push</code>{" "}
+          once (creates the library tables), restart the dev server, and import
+          again. Everything else on the site keeps working.
+        </div>
+      )}
+
+      {/* ── Actions row ─────────────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <button
+          type="button"
+          onClick={runImport}
+          disabled={importing || !importable}
+          className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg px-4 py-2 transition-colors"
+        >
+          {importing
+            ? "Importing…"
+            : importable
+              ? "Import all libraries"
+              : "Connect a tracker first"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowEditor((v) => !v)}
+          className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-lg px-4 py-2 transition-colors"
+        >
+          {showEditor ? "Hide hierarchy editor" : "Edit hierarchy"}
+        </button>
+        <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={conflictsOnly}
+            onChange={(e) => setConflictsOnly(e.target.checked)}
+            className="rounded accent-amber-500"
+          />
+          Needs a decision
+          {conflictCount > 0 && (
+            <span className="text-[10px] font-bold bg-amber-900 text-amber-200 border border-amber-700 rounded-full px-2 py-0.5">
+              {conflictCount}
+            </span>
+          )}
+        </label>
+        {notice && (
+          <span className="text-xs text-gray-400" role="status">
+            {notice}
+          </span>
+        )}
+      </div>
+
+      {/* ── Import outcomes ─────────────────────────────────────────── */}
+      {importOutcomes.length > 0 && (
+        <div className="mb-6 bg-gray-900 border border-gray-800 rounded-xl p-4">
+          <h2 className="text-sm font-semibold mb-2">Last import</h2>
+          <ul className="space-y-1">
+            {importOutcomes.map((o) => (
+              <li key={o.platform} className="text-xs text-gray-400">
+                <span className="text-gray-200 font-medium">
+                  {platformLabel(o.platform)}
+                </span>{" "}
+                —{" "}
+                {o.error ? (
+                  <span className="text-rose-400">{o.error}</span>
+                ) : (
+                  <>
+                    {o.fetched} found · {o.ingested} merged
+                    {o.conflicts > 0 && (
+                      <span className="text-amber-400">
+                        {" "}
+                        · {o.conflicts} need a decision
+                      </span>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* ── Hierarchy editor ────────────────────────────────────────── */}
+      {showEditor && (
+        <HierarchyEditor
+          hierarchies={hierarchies}
+          onSave={saveHierarchy}
+          saving={busy}
+        />
+      )}
+
+      {/* ── Filters ─────────────────────────────────────────────────── */}
+      <div className="mb-6 bg-gray-900/60 border border-gray-800 rounded-xl p-4">
+        <div className="flex flex-wrap gap-3 items-end">
+          <label className="flex flex-col gap-1 text-xs text-gray-400 flex-1 min-w-[180px]">
+            <span>Search (english · romaji · 日本語)</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Title…"
+              className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            />
+          </label>
+          <ToolbarSelect
+            label="Kind"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "all", label: "Anime + Manga" },
+              { value: "anime", label: "Anime" },
+              { value: "manga", label: "Manga" },
+            ]}
+          />
+          <ToolbarSelect
+            label="Status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "Any status" },
+              { value: "planned", label: "Planned" },
+              { value: "watching", label: "Watching / Reading" },
+              { value: "completed", label: "Completed" },
+              { value: "paused", label: "On hold" },
+              { value: "dropped", label: "Dropped" },
+            ]}
+          />
+          <ToolbarSelect
+            label="Genre"
+            value={genre}
+            onChange={setGenre}
+            options={[
+              { value: "all", label: "Any genre" },
+              ...facets.genres.map((g) => ({ value: g, label: g })),
+            ]}
+          />
+          <ToolbarSelect
+            label="Season"
+            value={season}
+            onChange={setSeason}
+            options={[
+              { value: "all", label: "Any season" },
+              ...facets.seasons.map((s) => ({
+                value: s,
+                label: `${SEASON_LABELS[s] ?? s}`,
+              })),
+            ]}
+          />
+          <ToolbarSelect
+            label="Year"
+            value={year}
+            onChange={setYear}
+            options={[
+              { value: "all", label: "Any year" },
+              ...facets.years.map((y) => ({
+                value: String(y),
+                label: String(y),
+              })),
+            ]}
+          />
+          <ToolbarSelect
+            label="Format"
+            value={format}
+            onChange={setFormat}
+            options={[
+              { value: "all", label: "Any format" },
+              ...facets.formats.map((f) => ({ value: f, label: f })),
+            ]}
+          />
+          <ToolbarSelect
+            label="Sort by"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: "updated", label: "Recently updated" },
+              { value: "title", label: "Title A–Z" },
+              { value: "progress", label: "Most progress" },
+              { value: "score", label: "Highest score" },
+              { value: "year", label: "Newest year" },
+            ]}
+          />
+          <ToolbarSelect
+            label="Group by"
+            value={group}
+            onChange={setGroup}
+            options={[
+              { value: "none", label: "No grouping" },
+              { value: "genre", label: "Genre" },
+              { value: "season", label: "Season" },
+              { value: "format", label: "Format / type" },
+              { value: "status", label: "Status" },
+              { value: "year", label: "Year" },
+            ]}
+          />
+        </div>
+      </div>
+
+      {/* ── Entries ─────────────────────────────────────────────────── */}
+      {filtered.length === 0 ? (
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 text-center">
+          <p className="text-gray-300 font-medium mb-1">
+            {entries.length === 0
+              ? "Your record is empty"
+              : "Nothing matches those filters"}
+          </p>
+          <p className="text-sm text-gray-500">
+            {entries.length === 0
+              ? "Connect a tracker on the dashboard, then hit “Import all libraries” to build your record."
+              : "Loosen a filter or clear the search."}
+          </p>
+        </div>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key || "all"} className="mb-8">
+            {g.key && (
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 mb-3">
+                {g.key}{" "}
+                <span className="text-gray-600">({g.items.length})</span>
+              </h2>
+            )}
+            <div className="space-y-3">
+              {g.items.map((e) => (
+                <article
+                  key={e.id}
+                  className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      {/* Primary title + the three name forms */}
+                      <h3 className="font-semibold text-gray-100 truncate">
+                        {e.title}
+                      </h3>
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-400">
+                        {e.titleEnglish && (
+                          <span>
+                            <span className="text-gray-500">EN </span>
+                            {e.titleEnglish}
+                          </span>
+                        )}
+                        {e.titleRomaji && (
+                          <span>
+                            <span className="text-gray-500">Romaji </span>
+                            {e.titleRomaji}
+                          </span>
+                        )}
+                        {e.titleJapanese && (
+                          <span className="font-medium">
+                            <span className="text-gray-500">日本語 </span>
+                            {e.titleJapanese}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[11px] font-semibold border rounded-full px-2.5 py-0.5 ${
+                          STATUS_COLORS[e.status ?? ""] ??
+                          "bg-gray-800 text-gray-300 border-gray-700"
+                        }`}
+                      >
+                        {statusLabel(e.status, e.kind)}
+                      </span>
+                      <span className="text-sm font-mono text-gray-300">
+                        {progressText(e)}
+                      </span>
+                      {e.score != null && (
+                        <span className="text-sm text-amber-300">
+                          ★ {e.score}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Facet chips */}
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <span className="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-400 rounded px-2 py-0.5">
+                      {e.kind === "manga" ? "Manga" : "Anime"}
+                    </span>
+                    {e.format && (
+                      <span className="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-400 rounded px-2 py-0.5">
+                        {e.format}
+                      </span>
+                    )}
+                    {e.season && (
+                      <span className="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-400 rounded px-2 py-0.5">
+                        {SEASON_LABELS[e.season] ?? e.season}
+                        {e.year ? ` ${e.year}` : ""}
+                      </span>
+                    )}
+                    {!e.season && e.year != null && (
+                      <span className="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-400 rounded px-2 py-0.5">
+                        {e.year}
+                      </span>
+                    )}
+                    {e.genres.slice(0, 6).map((g2) => (
+                      <span
+                        key={g2}
+                        className="text-[10px] bg-indigo-950/70 text-indigo-300 border border-indigo-900 rounded px-2 py-0.5"
+                      >
+                        {g2}
+                      </span>
+                    ))}
+                    {e.customHierarchy.length > 0 && (
+                      <span
+                        className="text-[10px] bg-purple-950/70 text-purple-300 border border-purple-900 rounded px-2 py-0.5"
+                        title={`Pinned order: ${e.customHierarchy
+                          .map(platformLabel)
+                          .join(" → ")}`}
+                      >
+                        pinned: {platformLabel(e.customHierarchy[0])} first
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Per-platform snapshots */}
+                  {e.states.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-gray-800/70">
+                      <div className="flex flex-wrap gap-2">
+                        {e.states.map((s) => (
+                          <div
+                            key={s.platform}
+                            className="bg-gray-950/70 border border-gray-800 rounded-lg px-2.5 py-1.5 text-[11px]"
+                            title={`Last update: ${formatDate(
+                              s.progressAt ?? s.updatedAt,
+                            )}`}
+                          >
+                            <span className="font-semibold text-gray-300">
+                              {platformLabel(s.platform)}
+                            </span>
+                            <span className="text-gray-500"> · </span>
+                            <span className="text-gray-400">
+                              {statusLabel(s.status, e.kind)}
+                              {e.kind === "manga"
+                                ? s.chapter != null
+                                  ? ` · Ch. ${s.chapter}`
+                                  : ""
+                                : s.episode != null
+                                  ? ` · Ep. ${s.episode}`
+                                  : ""}
+                              {s.score != null ? ` · ★${s.score}` : ""}
+                            </span>
+                            {s.platform === e.progressSource && (
+                              <span
+                                className="ml-1 text-indigo-400"
+                                title="Currently trusted as the record"
+                              >
+                                ●
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-[10px] text-gray-600">
+                        ● = current record source · last change{" "}
+                        {formatDate(e.progressAt)}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Ask-user escalation */}
+                  {e.needsDecision && (
+                    <ConflictPrompt
+                      entry={e}
+                      busy={resolveBusy}
+                      onChoose={(p) => resolveChoice(e.id, p)}
+                    />
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+
+      {/* Preference hint (defaults are MAL-first until edited) */}
+      {preferences.anime.length === 0 &&
+        preferences.manga.length === 0 &&
+        !showEditor && (
+          <p className="text-xs text-gray-600 mt-6">
+            Hierarchy defaults to MyAnimeList-first for both kinds — use “Edit
+            hierarchy” to make it yours.
+          </p>
+        )}
+    </div>
+  );
+}

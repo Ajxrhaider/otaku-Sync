@@ -4,5 +4,6 @@
 
 export * from "./types.ts";
 export * from "./conflict.ts";
+export * from "./hierarchy.ts";
 export * from "./schema.ts";
 export * from "./adapter.ts";

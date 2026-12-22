@@ -153,6 +153,26 @@ const ROUTES: Array<{ route: string; purpose: string }> = [
     purpose: "Offline queue demo (sync-core validation + resolution)",
   },
   {
+    route: "GET /api/library",
+    purpose:
+      "The record — LibraryEntry rows with per-platform snapshots + effective hierarchies",
+  },
+  {
+    route: "POST /api/library/import",
+    purpose:
+      "Full-library import from every connected platform (or a subset) merged under the hierarchy policy",
+  },
+  {
+    route: "POST /api/library/resolve",
+    purpose:
+      "Ask-user conflict resolution — pin a platform per entry, adopt its snapshot, fan out",
+  },
+  {
+    route: "POST /api/library/hierarchy",
+    purpose:
+      "Save the user's own authority order (anime / manga, most correct first)",
+  },
+  {
     route: "GET /api/connect/anilist[/callback]",
     purpose: "AniList OAuth start / exchange",
   },
