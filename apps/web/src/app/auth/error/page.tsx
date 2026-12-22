@@ -86,6 +86,18 @@ export default async function AuthErrorPage({
   // from "DB down / tables fine" (fix: preflight + logs).
   const tables = await checkAuthTables();
 
+  // The static Configuration fix assumes the schema is the problem —
+  // wrong when the probe says the CONNECTION is the problem (running
+  // `pnpm db:push` against an unreachable database just fails the same
+  // way). Let the live probe pick the fix so the box never contradicts
+  // the diagnosis right above it.
+  const fix =
+    code === "Configuration" && tables.unreachable
+      ? "The database cannot be reached, so the schema cannot be checked yet. Verify DATABASE_URL in apps/web/.env.local (host, port, password, sslmode) — pnpm db:push prints the exact connection error — then restart the dev server."
+      : code === "Configuration" && tables.ok
+        ? "The auth tables exist, so this failure is not schema: run pnpm preflight, then check the [auth][cause] line in the dev-server terminal."
+        : info.fix;
+
   return (
     <main
       id="main"
@@ -107,6 +119,11 @@ export default async function AuthErrorPage({
               <p className="text-amber-300">
                 Database unreachable — the fix may be connectivity or{" "}
                 <code className="font-mono">DATABASE_URL</code>, not schema.
+                {tables.reason && (
+                  <span className="block mt-1 font-mono text-xs text-amber-400/90 break-all">
+                    {tables.reason}
+                  </span>
+                )}
               </p>
             ) : tables.ok ? (
               <p className="text-emerald-400">
@@ -127,7 +144,7 @@ export default async function AuthErrorPage({
               Fix
             </p>
             <p className="text-sm text-gray-300 mt-1">
-              <code className="font-mono text-indigo-300">{info.fix}</code>
+              <code className="font-mono text-indigo-300">{fix}</code>
             </p>
           </div>
 

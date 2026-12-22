@@ -7,12 +7,15 @@
 // are fair game. The probe mirrors GET /api/health's own check (trivial
 // query, failures degrade instead of throwing).
 import { prisma } from "@otaku-sync/db";
+import { shortReason } from "./auth-tables";
 
 export type DbProbe = {
   /** "up" when SELECT 1 answered, "down" otherwise. */
   database: "up" | "down";
   /** Round-trip latency in ms, or null when the probe failed. */
   latencyMs: number | null;
+  /** Secret-free failure text when down (host:port, never the password). */
+  reason?: string;
 };
 
 export async function probeDatabase(): Promise<DbProbe> {
@@ -21,7 +24,7 @@ export async function probeDatabase(): Promise<DbProbe> {
     await prisma.$queryRaw`SELECT 1`;
     const latencyMs = Math.round((performance.now() - started) * 10) / 10;
     return { database: "up", latencyMs };
-  } catch {
-    return { database: "down", latencyMs: null };
+  } catch (err) {
+    return { database: "down", latencyMs: null, reason: shortReason(err) };
   }
 }

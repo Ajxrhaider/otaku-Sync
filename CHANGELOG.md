@@ -8,6 +8,35 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.31] — 2026-12-18
+
+### Added
+
+- **Connection-failure reasons on every database surface** — probes
+  stopped at "unreachable"; now they carry the driver's own secret-free
+  message (Prisma/pg name the host and port, never the password), so
+  "database unreachable" becomes e.g. `Can't reach database server at
+db.xxx:5432`:
+  - `[boot]` line at server start (`instrumentation.ts`);
+  - the one-shot `[auth][hint]` in the dev terminal (`auth.ts`);
+  - the /status degraded badge (new `reason` on `probeDatabase`);
+  - the /auth/error live-diagnosis box.
+    Shared `shortReason()` helper (lib/auth-tables) keeps the wording
+    identical everywhere; health JSON stays booleans-only by contract.
+
+### Fixed
+
+- **/auth/error no longer contradicts its own diagnosis**: the
+  Configuration code's static "Run pnpm db:push" fix now follows the
+  live probe — unreachable → verify `DATABASE_URL` connectivity first
+  (db:push would fail the same way), tables present → `pnpm preflight`,
+  missing → `pnpm db:push`. The unreachable box also prints the
+  connection error under the message.
+- **/status missing-tables banner could render an empty list** when the
+  auth probe itself failed (unreachable masquerading as `!ok`) — the
+  banner now excludes the unreachable state; the degraded badge shows
+  the reason instead.
+
 ## [0.0.30] — 2026-12-18
 
 ### Added
