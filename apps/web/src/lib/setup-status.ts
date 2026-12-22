@@ -76,15 +76,6 @@ export const SETUP_STATUS: readonly SetupRow[] = [
     ),
   },
   {
-    label: "AnimeOshi sign-in + connect (ANIMEOSHI_* keys)",
-    // PUBLIC OAuth client with PKCE S256 — client_id + an exact
-    // redirect URI, no secret (see lib/animeoshi.ts). Client ids are
-    // issued by the AnimeOshi team (no self-serve portal).
-    ok: Boolean(
-      process.env.ANIMEOSHI_CLIENT_ID && process.env.ANIMEOSHI_REDIRECT_URI,
-    ),
-  },
-  {
     label: "Kitsu sign-in + connect (no key needed)",
     // Always ready: Kitsu has no browser authorization flow and no app
     // registration to obtain — the connect form exchanges credentials

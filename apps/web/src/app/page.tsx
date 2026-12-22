@@ -84,13 +84,6 @@ const mangabakaOn = Boolean(
   process.env.MANGABAKA_CLIENT_SECRET?.trim() &&
   process.env.MANGABAKA_REDIRECT_URI?.trim(),
 );
-// AnimeOshi — PUBLIC OAuth client with PKCE S256 (see
-// lib/animeoshi.ts): client_id + an exact redirect URI. There is no
-// client secret — AnimeOshi issues client_ids to partners/teams.
-const animeoshiOn = Boolean(
-  process.env.ANIMEOSHI_CLIENT_ID?.trim() &&
-  process.env.ANIMEOSHI_REDIRECT_URI?.trim(),
-);
 const methodCount = [
   googleOn,
   anilistOn,
@@ -98,7 +91,6 @@ const methodCount = [
   simklOn,
   shikimoriOn,
   mangabakaOn,
-  animeoshiOn,
 ].filter(Boolean).length;
 
 export default async function Home({
@@ -185,19 +177,6 @@ export default async function Home({
             Kitsu sign-in didn&apos;t work — check your Kitsu email/username and
             password and try again. (Repeated attempts are rate-limited for a
             minute.)
-          </p>
-        )}
-        {/* AnimeOshi exchange failed (bad code/state, provider down) —
-            the callback answered with a JSON error; the more common
-            misconfig (missing ANIMEOSHI_* keys) is covered by the
-            setup matrix. Kept for parity with the other OAuth flashes. */}
-        {connectError === "animeoshi" && (
-          <p
-            role="alert"
-            className="text-xs leading-relaxed bg-red-950/60 border border-red-900 text-red-300 rounded-lg px-3 py-2 text-left"
-          >
-            AnimeOshi sign-in was interrupted — try again. (Repeated attempts
-            are rate-limited for a minute.)
           </p>
         )}
         {/* MangaBaka exchange failed (bad code/state, provider down) —
@@ -300,18 +279,6 @@ export default async function Home({
               className={`${btnBase} bg-teal-600 hover:bg-teal-500 text-white shadow-teal-900/30 focus-visible:ring-teal-400`}
             >
               <span>Continue with MangaBaka</span>
-            </a>
-          )}
-
-          {/* AnimeOshi — public OAuth client (PKCE S256) via the
-              animeoshi.com consent page → token exchange; needs
-              ANIMEOSHI_CLIENT_ID + ANIMEOSHI_REDIRECT_URI (no secret). */}
-          {animeoshiOn && (
-            <a
-              href="/api/connect/animeoshi"
-              className={`${btnBase} bg-red-600 hover:bg-red-500 text-white shadow-red-900/30 focus-visible:ring-red-400`}
-            >
-              <span>Continue with AnimeOshi</span>
             </a>
           )}
 

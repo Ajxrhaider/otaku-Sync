@@ -1,22 +1,20 @@
 // apps/web/src/app/api/credentials/test/route.ts
 //
 // POST /api/credentials/test — "Test connection" for one linked tracker.
-// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangabaka" | "animeoshi" | "mangaupdates" }.
+// Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangabaka" | "mangaupdates" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
 // to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
 // Simkl `users/settings`, Shikimori `/api/users/whoami` — rotates the
 // ~1-day token through lib/shikimori-refresh.ts first — MangaBaka
 // `auth/oauth2/userinfo` (the API's own token validator; rotates through
-// lib/mangabaka-refresh.ts), AnimeOshi `external/profile` (401 → rotate
-// once and retry — the provider publishes no token lifetime) and
-// MangaUpdates `/account/profile`, whose shared session dies when the
-// member logs out of the website), so a revoked or expired token is
-// surfaced in Settings instead of failing silently on the next sync.
-// Never echoes the token or raw provider payloads — only
-// { ok, username } or a generic error. Rate-limited 10/min/user;
-// provider calls carry an 8s timeout so a hanging provider can't pin a
-// lambda.
+// lib/mangabaka-refresh.ts) and MangaUpdates `/account/profile`, whose
+// shared session dies when the member logs out of the website), so a
+// revoked or expired token is surfaced in Settings instead of failing
+// silently on the next sync. Never echoes the token or raw provider
+// payloads — only { ok, username } or a generic error. Rate-limited
+// 10/min/user; provider calls carry an 8s timeout so a hanging provider
+// can't pin a lambda.
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getAccessToken } from "@/lib/trackers";
@@ -30,7 +28,6 @@ const ALLOWED_PLATFORMS = new Set([
   "simkl",
   "shikimori",
   "mangabaka",
-  "animeoshi",
   "mangaupdates",
 ]);
 
@@ -101,46 +98,6 @@ export async function POST(request: NextRequest) {
       } catch {
         return NextResponse.json(
           { ok: false, error: "MangaUpdates rejected the stored session." },
-          { status: 502 },
-        );
-      }
-    }
-
-    if (platform === "animeoshi") {
-      // MALSync-reference semantics: the provider publishes no token
-      // lifetime, so the stored token is trusted until the API says
-      // otherwise — a 401/403 rotates the refresh token ONCE and the
-      // profile is retried before reporting failure.
-      const { getValidAnimeoshiToken, rotateAnimeoshiToken } =
-        await import("@/lib/animeoshi-refresh");
-      const { fetchAnimeoshiSelf, AnimeoshiAuthError } =
-        await import("@/lib/animeoshi");
-      let freshToken = await getValidAnimeoshiToken(session.user.id);
-      if (!freshToken) {
-        return NextResponse.json(
-          { ok: false, error: "AnimeOshi connection not active." },
-          { status: 404 },
-        );
-      }
-      try {
-        let identity;
-        try {
-          identity = await fetchAnimeoshiSelf(freshToken);
-        } catch (error) {
-          if (!(error instanceof AnimeoshiAuthError)) throw error;
-          freshToken = await rotateAnimeoshiToken(session.user.id);
-          if (!freshToken) {
-            return NextResponse.json(
-              { ok: false, error: "AnimeOshi connection not active." },
-              { status: 404 },
-            );
-          }
-          identity = await fetchAnimeoshiSelf(freshToken);
-        }
-        return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
-        return NextResponse.json(
-          { ok: false, error: "AnimeOshi rejected the stored token." },
           { status: 502 },
         );
       }
