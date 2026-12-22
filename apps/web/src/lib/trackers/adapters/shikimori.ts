@@ -57,7 +57,7 @@ async function getRate(
   return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
 }
 
-function progressOverrides(
+export function progressOverrides(
   mutation: ProgressMutation,
 ): Record<string, unknown> {
   const { set, kind } = mutation;

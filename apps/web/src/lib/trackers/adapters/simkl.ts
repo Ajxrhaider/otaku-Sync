@@ -46,6 +46,27 @@ function findEntry(
   return rows.find((row) => Number(row.show?.ids?.simkl) === simklId);
 }
 
+/**
+ * Episode numbers to add / remove to move a show from `current` to `target`.
+ * `current === null` means the watchlist carried no count: an idempotent
+ * full 1..N add for increases (Simkl keys episodes by number, so re-marking
+ * is a no-op); decreases are impossible without the count — they come back
+ * as an empty delta instead of a guess. Pure: exported for unit tests.
+ */
+export function episodeDelta(
+  current: number | null,
+  target: number,
+): { add: number[]; remove: number[] } {
+  const range = (from: number, to: number) =>
+    Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+  if (current === null) {
+    return { add: target > 0 ? range(1, target) : [], remove: [] };
+  }
+  if (target > current) return { add: range(current + 1, target), remove: [] };
+  if (target < current) return { add: [], remove: range(target + 1, current) };
+  return { add: [], remove: [] };
+}
+
 export const simklAdapter: PlatformAdapter = {
   platform: "simkl",
   auth: "oauth2",
@@ -115,50 +136,31 @@ export const simklAdapter: PlatformAdapter = {
 
     // 2) Episodes → delta via history / history.remove.
     if (set.episode !== undefined) {
-      const target = set.episode;
       const current =
         typeof entry?.watched_episodes_count === "number"
           ? entry.watched_episodes_count
           : null;
+      const { add, remove } = episodeDelta(current, set.episode);
 
-      if (current === null) {
-        // No remote count: idempotent full add for increases; a decrease
-        // needs the count, so we surface it instead of guessing.
-        if (target > 0) {
-          const episodes = Array.from({ length: target }, (_, i) => ({
-            number: i + 1,
-          }));
-          const res = await providerFetch(`${SIMKL_API_BASE}/sync/history`, {
-            method: "POST",
-            headers,
-            body: {
-              shows: [
-                { ids: { simkl: simklId }, seasons: [{ number: 1, episodes }] },
-              ],
-            },
-          });
-          if (res.status === 401) return fail("unauthorized");
-          if (!res.ok) return fail("rejected");
-        }
-      } else if (target > current) {
-        const episodes = Array.from({ length: target - current }, (_, i) => ({
-          number: current + 1 + i,
-        }));
+      if (add.length > 0) {
         const res = await providerFetch(`${SIMKL_API_BASE}/sync/history`, {
           method: "POST",
           headers,
           body: {
             shows: [
-              { ids: { simkl: simklId }, seasons: [{ number: 1, episodes }] },
+              {
+                ids: { simkl: simklId },
+                seasons: [
+                  { number: 1, episodes: add.map((number) => ({ number })) },
+                ],
+              },
             ],
           },
         });
         if (res.status === 401) return fail("unauthorized");
         if (!res.ok) return fail("rejected");
-      } else if (target < current) {
-        const episodes = Array.from({ length: current - target }, (_, i) => ({
-          number: target + 1 + i,
-        }));
+      }
+      if (remove.length > 0) {
         const res = await providerFetch(
           `${SIMKL_API_BASE}/sync/history/remove`,
           {
@@ -166,7 +168,15 @@ export const simklAdapter: PlatformAdapter = {
             headers,
             body: {
               shows: [
-                { ids: { simkl: simklId }, seasons: [{ number: 1, episodes }] },
+                {
+                  ids: { simkl: simklId },
+                  seasons: [
+                    {
+                      number: 1,
+                      episodes: remove.map((number) => ({ number })),
+                    },
+                  ],
+                },
               ],
             },
           },

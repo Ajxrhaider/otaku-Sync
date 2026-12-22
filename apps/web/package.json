@@ -6,8 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "test": "tsx --test src/lib/rate-limit.test.ts src/lib/trackers/adapters/status-maps.test.ts",
+    "lint": "eslint --max-warnings 0",
+    "test": "tsx --test src/lib/rate-limit.test.ts src/lib/sync-push.test.ts src/lib/trackers/adapters/status-maps.test.ts src/lib/trackers/adapters/builders.test.ts",
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {

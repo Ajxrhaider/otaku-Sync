@@ -52,6 +52,52 @@ async function getListItem(
   return json as ListItem;
 }
 
+/**
+ * Target MU list id: explicit status wins, else the existing list, else the
+ * derived create list (Mihon bind: progress → Reading, else Wish).
+ * Pure: exported for unit tests.
+ */
+export function muListId(
+  set: ProgressMutation["set"],
+  existing: { list_id?: number } | null,
+): number {
+  if (set.status) {
+    return Number(toProviderStatus("mangaupdates", set.status, "manga"));
+  }
+  if (typeof existing?.list_id === "number") return existing.list_id;
+  return Number(
+    toProviderStatus("mangaupdates", derivedCreateStatus(set), "manga"),
+  );
+}
+
+/**
+ * `POST /lists/series/update` array element — preserves the existing read
+ * chapter when the mutation only changes status (never rewinds progress).
+ * Pure: exported for unit tests.
+ */
+export function buildMuUpdateBody(
+  seriesId: number,
+  listId: number,
+  set: ProgressMutation["set"],
+  existing: {
+    list_id?: number;
+    status?: { chapter?: number; volume?: number };
+  } | null,
+): Record<string, unknown> {
+  const updateBody: Record<string, unknown> = {
+    series: { id: seriesId },
+    list_id: listId,
+  };
+  const statusPayload: Record<string, number> = {};
+  if (set.chapter !== undefined) statusPayload.chapter = set.chapter;
+  else if (typeof existing?.status?.chapter === "number") {
+    statusPayload.chapter = existing.status.chapter;
+  }
+  if (set.volume !== undefined) statusPayload.volume = set.volume;
+  if (Object.keys(statusPayload).length > 0) updateBody.status = statusPayload;
+  return updateBody;
+}
+
 export const mangaupdatesAdapter: PlatformAdapter = {
   platform: "mangaupdates",
   auth: "session-cookie",
@@ -99,12 +145,7 @@ export const mangaupdatesAdapter: PlatformAdapter = {
     }
 
     const existing = await getListItem(token, seriesId);
-    const listId = set.status
-      ? Number(toProviderStatus("mangaupdates", set.status, "manga"))
-      : (existing?.list_id ??
-        Number(
-          toProviderStatus("mangaupdates", derivedCreateStatus(set), "manga"),
-        ));
+    const listId = muListId(set, existing);
 
     const headers: Record<string, string> = {
       ...(mangaupdatesHeaders(token) as Record<string, string>),
@@ -137,18 +178,7 @@ export const mangaupdatesAdapter: PlatformAdapter = {
       }
     }
 
-    const updateBody: Record<string, unknown> = {
-      series: { id: seriesId },
-      list_id: listId,
-    };
-    const statusPayload: Record<string, number> = {};
-    if (set.chapter !== undefined) statusPayload.chapter = set.chapter;
-    else if (existing?.status?.chapter !== undefined) {
-      statusPayload.chapter = existing.status.chapter;
-    }
-    if (set.volume !== undefined) statusPayload.volume = set.volume;
-    if (Object.keys(statusPayload).length > 0)
-      updateBody.status = statusPayload;
+    const updateBody = buildMuUpdateBody(seriesId, listId, set, existing);
 
     const update = await providerFetch(
       `${MANGAUPDATES_API_BASE}/lists/series/update`,

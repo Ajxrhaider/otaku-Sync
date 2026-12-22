@@ -32,6 +32,40 @@ function malType(kind: ProgressMutation["kind"]): "anime" | "manga" {
   return kind === "manga" ? "manga" : "anime";
 }
 
+/**
+ * Form body for `PUT /{anime|manga}/{id}/my_list_status` — kind-split
+ * fields plus the create-safe derived status (MAL rejects a progress-only
+ * PUT when the entry doesn't exist yet). Pure: exported for unit tests.
+ */
+export function buildMalForm(
+  set: ProgressMutation["set"],
+  kind: ProgressMutation["kind"],
+): URLSearchParams {
+  const body = new URLSearchParams();
+  if (set.status) {
+    const status = toProviderStatus("myanimelist", set.status, kind);
+    if (status) body.set("status", status);
+  }
+  if (kind === "manga") {
+    if (set.chapter !== undefined)
+      body.set("num_chapters_read", String(set.chapter));
+    if (set.volume !== undefined)
+      body.set("num_volumes_read", String(set.volume));
+  } else if (set.episode !== undefined) {
+    body.set("num_watched_episodes", String(set.episode));
+  }
+  if (
+    !body.has("status") &&
+    (body.has("num_watched_episodes") || body.has("num_chapters_read"))
+  ) {
+    body.set(
+      "status",
+      toProviderStatus("myanimelist", derivedCreateStatus(set), kind)!,
+    );
+  }
+  return body;
+}
+
 export const myanimelistAdapter: PlatformAdapter = {
   platform: "myanimelist",
   auth: "oauth2",
@@ -88,33 +122,9 @@ export const myanimelistAdapter: PlatformAdapter = {
     const id = Number(mutation.externalId);
     if (!Number.isInteger(id) || id <= 0) return fail("bad-external-id");
 
-    const body = new URLSearchParams();
     const { set, kind } = mutation;
     const type = malType(kind);
-
-    if (set.status) {
-      const status = toProviderStatus("myanimelist", set.status, kind);
-      if (status) body.set("status", status);
-    }
-    if (kind === "manga") {
-      if (set.chapter !== undefined)
-        body.set("num_chapters_read", String(set.chapter));
-      if (set.volume !== undefined)
-        body.set("num_volumes_read", String(set.volume));
-    } else if (set.episode !== undefined) {
-      body.set("num_watched_episodes", String(set.episode));
-    }
-    // MAL rejects a progress-only PUT for an entry that doesn't exist yet —
-    // an explicit (or derived) status is what creates the entry.
-    if (
-      !body.has("status") &&
-      (body.has("num_watched_episodes") || body.has("num_chapters_read"))
-    ) {
-      body.set(
-        "status",
-        toProviderStatus("myanimelist", derivedCreateStatus(set), kind)!,
-      );
-    }
+    const body = buildMalForm(set, kind);
     if ([...body.keys()].length === 0) return fail("nothing-to-set");
 
     const res = await providerFetch(`${API}/${type}/${id}/my_list_status`, {

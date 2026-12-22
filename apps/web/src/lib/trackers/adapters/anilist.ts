@@ -54,6 +54,48 @@ async function graphql(
   return { status: res.status, data: json?.data ?? null, errors: json?.errors };
 }
 
+/**
+ * Build the SaveMediaListEntry mutation for exactly the fields set — an
+ * omitted field must never be declared as a GraphQL variable (a missing
+ * variable in `variables` behaves as null and would CLEAR the field).
+ * Pure: exported for unit tests.
+ */
+export function buildAnilistPush(
+  mediaId: number,
+  set: ProgressMutation["set"],
+  kind: ProgressMutation["kind"],
+): { query: string; variables: Record<string, unknown> } | null {
+  const varDecls = ["$mediaId: Int"];
+  const args = ["mediaId: $mediaId"];
+  const variables: Record<string, unknown> = { mediaId };
+
+  if (set.status) {
+    const status = toProviderStatus("anilist", set.status, kind);
+    if (status) {
+      varDecls.push("$status: MediaListStatus");
+      args.push("status: $status");
+      variables.status = status;
+    }
+  }
+  const progress = kind === "manga" ? set.chapter : set.episode;
+  if (progress !== undefined) {
+    varDecls.push("$progress: Int");
+    args.push("progress: $progress");
+    variables.progress = progress;
+  }
+  if (kind === "manga" && set.volume !== undefined) {
+    varDecls.push("$volumes: Int");
+    args.push("progressVolumes: $volumes");
+    variables.volumes = set.volume;
+  }
+  if (varDecls.length === 1) return null;
+
+  const query = `mutation (${varDecls.join(", ")}) {
+      SaveMediaListEntry (${args.join(", ")}) { id status progress }
+    }`;
+  return { query, variables };
+}
+
 export const anilistAdapter: PlatformAdapter = {
   platform: "anilist",
   auth: "oauth2",
@@ -120,36 +162,15 @@ export const anilistAdapter: PlatformAdapter = {
     if (!Number.isInteger(mediaId) || mediaId <= 0)
       return fail("bad-external-id");
 
-    const varDecls = ["$mediaId: Int"];
-    const args = ["mediaId: $mediaId"];
-    const variables: Record<string, unknown> = { mediaId };
     const { set, kind } = mutation;
+    const push = buildAnilistPush(mediaId, set, kind);
+    if (!push) return fail("nothing-to-set");
 
-    if (set.status) {
-      const status = toProviderStatus("anilist", set.status, kind);
-      if (status) {
-        varDecls.push("$status: MediaListStatus");
-        args.push("status: $status");
-        variables.status = status;
-      }
-    }
-    const progress = kind === "manga" ? set.chapter : set.episode;
-    if (progress !== undefined) {
-      varDecls.push("$progress: Int");
-      args.push("progress: $progress");
-      variables.progress = progress;
-    }
-    if (kind === "manga" && set.volume !== undefined) {
-      varDecls.push("$volumes: Int");
-      args.push("progressVolumes: $volumes");
-      variables.volumes = set.volume;
-    }
-    if (varDecls.length === 1) return fail("nothing-to-set");
-
-    const query = `mutation (${varDecls.join(", ")}) {
-      SaveMediaListEntry (${args.join(", ")}) { id status progress }
-    }`;
-    const { status, data, errors } = await graphql(token, query, variables);
+    const { status, data, errors } = await graphql(
+      token,
+      push.query,
+      push.variables,
+    );
     if (status === 401) return fail("unauthorized");
     if (!data?.SaveMediaListEntry || errors || status >= 400) {
       console.error("[sync-push] AniList rejected:", status, errors);

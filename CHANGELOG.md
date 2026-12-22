@@ -8,6 +8,32 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.27] — 2026-12-18
+
+### Changed
+
+- **Quality pass over the sync-push engine** (first of the agreed
+  sync → quality → deployment sequence):
+  - **Pure request builders extracted** from the adapters and pinned by
+    unit tests (`adapters/builders.test.ts`): AniList dynamic-variable
+    construction (never declare a variable that can arrive null), MAL
+    form body (kind-split fields + create-safe derived status), MU list
+    id selection + update body (status-only updates preserve the read
+    chapter — no rewinds), Simkl episode deltas (known count → exact
+    add/remove ranges; unknown count → idempotent full add, never a
+    guessed remove), Shikimori per-kind overrides.
+  - **Dispatcher status contract under test**
+    (`sync-push.test.ts`): `pushMutation` now accepts an injectable
+    `AdapterRegistry`; 11 cases cover 200/400/401/403/404/429/501/502
+    including read-only adapters, adapter throws (never propagate), and
+    the unknown-failure → 502 default.
+  - **Lint warning fixed** — unused `existsSync` import removed from
+    `next.config.ts` (stale comment corrected); the repo now lints with
+    **zero warnings**.
+  - **Dead code removed** — `lib/trackers/types.ts` (the pre-engine
+    `TrackerProvider` / `UserAnimeList` contract, referenced nowhere;
+    superseded by sync-core's `PlatformAdapter`).
+
 ## [0.0.26] — 2026-12-18
 
 ### Added
