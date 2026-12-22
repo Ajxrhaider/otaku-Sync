@@ -1,5 +1,5 @@
 // apps/web/next.config.ts
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 
@@ -57,7 +57,7 @@ function parseEnvFile(filePath: string): Map<string, string> {
       out.set(m[1], stripValue(m[2]));
     }
   } catch {
-    // Unreadable file — treated as absent (caller checks existsSync first).
+    // Unreadable file — treated as absent (parse fails soft).
   }
   return out;
 }

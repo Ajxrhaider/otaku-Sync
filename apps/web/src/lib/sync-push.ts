@@ -10,8 +10,12 @@
 //   * best-effort SyncActivity audit row (PUSHED_UPDATE / FAILED_UPDATE)
 //   * error strings that are safe to echo (providers' bodies are logged,
 //     never returned — same rule as the legacy /api/sync route)
-import { registry } from "@otaku-sync/sync-core";
-import type { ApplyResult, ProgressMutation } from "@otaku-sync/sync-core";
+import { registry as defaultRegistry } from "@otaku-sync/sync-core";
+import type {
+  AdapterRegistry,
+  ApplyResult,
+  ProgressMutation,
+} from "@otaku-sync/sync-core";
 import { prisma } from "@otaku-sync/db";
 import { findAnimeMappingByPlatform } from "@/lib/mapping-resolver";
 import { registerAppAdapters } from "@/lib/trackers/adapters";
@@ -23,6 +27,21 @@ export interface PushOutcome {
   /** Safe-to-echo error string (undefined on success). */
   error?: string;
   result?: ApplyResult;
+}
+
+export interface PushOptions {
+  /**
+   * Registry to dispatch against. Defaults to sync-core's shared registry
+   * (after registerAppAdapters). Tests inject a fresh AdapterRegistry with
+   * fakes so the status contract can be exercised without credentials.
+   */
+  registry?: AdapterRegistry;
+  /**
+   * Record the SyncActivity audit row (default true). Tests disable it:
+   * the audit is best-effort by contract and must never be on the path
+   * that determines the outcome — or a unit test's event loop.
+   */
+  audit?: boolean;
 }
 
 /** Human label for the audit feed: mapped title when we have one. */
@@ -50,17 +69,22 @@ async function resolveTitle(mutation: ProgressMutation): Promise<string> {
 export async function pushMutation(
   userId: string,
   mutation: ProgressMutation,
+  options: PushOptions = {},
 ): Promise<PushOutcome> {
-  registerAppAdapters();
+  let active = options.registry;
+  if (!active) {
+    registerAppAdapters();
+    active = defaultRegistry;
+  }
 
-  if (!registry.has(mutation.platform)) {
+  if (!active.has(mutation.platform)) {
     return {
       httpStatus: 501,
       ok: false,
       error: `No sync adapter for "${mutation.platform}" yet — that platform is documented as blocked.`,
     };
   }
-  const adapter = registry.get(mutation.platform);
+  const adapter = active.get(mutation.platform);
   if (!adapter.capabilities.write) {
     return {
       httpStatus: 501,
@@ -82,21 +106,23 @@ export async function pushMutation(
   }
 
   // Audit feed — best-effort; a missing table never fails the push.
-  const to =
-    mutation.set.episode ?? mutation.set.chapter ?? mutation.set.volume ?? 0;
-  try {
-    await prisma.syncActivity.create({
-      data: {
-        userId,
-        title: await resolveTitle(mutation),
-        platform: mutation.platform,
-        action: result.ok ? "PUSHED_UPDATE" : "FAILED_UPDATE",
-        fromEpisode: to > 0 ? to - 1 : 0,
-        toEpisode: to,
-      },
-    });
-  } catch (err) {
-    console.warn("[sync-push] could not record SyncActivity row:", err);
+  if (options.audit !== false) {
+    const to =
+      mutation.set.episode ?? mutation.set.chapter ?? mutation.set.volume ?? 0;
+    try {
+      await prisma.syncActivity.create({
+        data: {
+          userId,
+          title: await resolveTitle(mutation),
+          platform: mutation.platform,
+          action: result.ok ? "PUSHED_UPDATE" : "FAILED_UPDATE",
+          fromEpisode: to > 0 ? to - 1 : 0,
+          toEpisode: to,
+        },
+      });
+    } catch (err) {
+      console.warn("[sync-push] could not record SyncActivity row:", err);
+    }
   }
 
   if (result.ok) return { httpStatus: 200, ok: true, result };
