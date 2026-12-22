@@ -28,6 +28,17 @@ export interface ApplyResult {
   error?: string;
 }
 
+/**
+ * Per-request context the dispatcher hands every adapter: a ProgressMutation
+ * is client-shaped and carries no user identity, so whose stored credentials
+ * to use travels alongside it instead (auth stays out of the mutation wire
+ * format, which mobile/desktop/extension all serialize).
+ */
+export interface ApplyContext {
+  /** Authenticated user whose stored tracker credentials the adapter may use. */
+  userId: string;
+}
+
 export interface PlatformAdapter {
   readonly platform: Platform;
   readonly auth: AuthMechanism;
@@ -38,8 +49,11 @@ export interface PlatformAdapter {
     userId: string,
     externalId: string,
   ): Promise<ProgressMutation | null>;
-  /** Push one resolved mutation to the platform. */
-  applyProgress(mutation: ProgressMutation): Promise<ApplyResult>;
+  /** Push one resolved mutation to the platform on behalf of `ctx.userId`. */
+  applyProgress(
+    mutation: ProgressMutation,
+    ctx: ApplyContext,
+  ): Promise<ApplyResult>;
 }
 
 /** Registry the mutation dispatcher reads from — one adapter per platform. */

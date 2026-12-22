@@ -25,6 +25,8 @@ const CHECKS = [
   ["POST", "/api/credentials/test", 401, "connection test guarded when logged out"],
   ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
   ["OPTIONS", "/api/sync", 204, "sync CORS preflight answers (extension)"],
+  ["POST", "/api/sync/push", 401, "push guarded when logged out"],
+  ["OPTIONS", "/api/sync/push", 204, "push CORS preflight answers (extension)"],
 ];
 
 let failed = 0;
