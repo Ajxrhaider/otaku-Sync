@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint --max-warnings 0",
     "test": "tsx --test src/lib/*.test.ts src/lib/trackers/adapters/*.test.ts src/lib/library/*.test.ts src/lib/library/importers/*.test.ts",
-    "check-types": "next typegen && tsc --noEmit"
+    "check-types": "next typegen && tsc --noEmit",
+    "db:doctor": "node ../../scripts/db-doctor.mjs"
   },
   "dependencies": {
     "@auth/pg-adapter": "^1.11.2",
