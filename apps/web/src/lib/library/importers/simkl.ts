@@ -9,6 +9,7 @@ import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getValidSimklToken } from "@/lib/simkl-refresh";
 import { SIMKL_API_BASE, SIMKL_USER_AGENT } from "@/lib/simkl";
 import { ImportError, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 interface SimklShow {
   ids: {
@@ -81,19 +82,17 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
   const token = await getValidSimklToken(userId);
   if (!token) throw new ImportError("simkl", "Simkl is not connected");
 
-  const res = await fetch(`${SIMKL_API_BASE}/sync/all-items/anime`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "User-Agent": SIMKL_USER_AGENT,
-      Accept: "application/json",
+  const res = await importFetch(
+    "simkl",
+    `${SIMKL_API_BASE}/sync/all-items/anime`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "User-Agent": SIMKL_USER_AGENT,
+        Accept: "application/json",
+      },
     },
-  });
-  if (!res.ok) {
-    throw new ImportError(
-      "simkl",
-      `Simkl responded ${res.status} during import`,
-    );
-  }
+  );
   const json = (await res.json()) as AllItemsResponse;
   return (json.anime ?? []).map(normalizeSimklItem);
 }

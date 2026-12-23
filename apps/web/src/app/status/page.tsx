@@ -90,7 +90,12 @@ export default async function StatusPage() {
   // Probe via lib/status-probe (kept out of the render scope — React's
   // purity lint forbids performance.now() inside components; a status
   // page that 500s during an outage is worse than useless anyway).
-  const { database, latencyMs, reason: dbReason } = await probeDatabase();
+  const {
+    database,
+    latencyMs,
+    reason: dbReason,
+    dbBytes,
+  } = await probeDatabase();
   // Redacted endpoint (host:port/db/ssl only) — see lib/auth-tables.
   const dbTarget = databaseTarget();
   // Missing auth tables turn every sign-in into NextAuth's bare "Server
@@ -250,6 +255,12 @@ export default async function StatusPage() {
                 and sslmode only (never user/password). Shown even when up
                 so operators can confirm the server and `prisma db push`
                 target the same place; wraps safely on narrow screens. */}
+            {dbBytes != null && (
+              <p className="text-xs text-gray-500 mt-0.5">
+                {(dbBytes / (1024 * 1024)).toFixed(1)} MB stored — answers
+                “database storage full?”
+              </p>
+            )}
             <p className="text-xs text-gray-500 mt-1 font-mono break-all">
               {dbTarget ?? "DATABASE_URL not set"}
             </p>

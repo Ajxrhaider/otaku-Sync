@@ -10,6 +10,7 @@ import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getValidShikimoriToken } from "@/lib/shikimori-refresh";
 import { SHIKIMORI_API_BASE, SHIKIMORI_USER_AGENT } from "@/lib/shikimori";
 import { ImportError, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 interface Rate {
   target_id: number;
@@ -40,19 +41,16 @@ interface Meta {
 }
 
 async function api<T>(token: string, path: string): Promise<T> {
-  const res = await fetch(`${SHIKIMORI_API_BASE}/${path}`, {
+  // importFetch carries method+path+status+body on failure — the old
+  // "responded 404" message didn't say WHICH call (whoami vs rates vs
+  // meta) and the body always names the culprit.
+  const res = await importFetch("shikimori", `${SHIKIMORI_API_BASE}/${path}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       "User-Agent": SHIKIMORI_USER_AGENT,
       Accept: "application/json",
     },
   });
-  if (!res.ok) {
-    throw new ImportError(
-      "shikimori",
-      `Shikimori responded ${res.status} during import`,
-    );
-  }
   return (await res.json()) as T;
 }
 

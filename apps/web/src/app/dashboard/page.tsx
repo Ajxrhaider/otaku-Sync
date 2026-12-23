@@ -13,7 +13,10 @@ import {
   getSyncHistorySafe,
 } from "@/lib/sync-history";
 import { listResolved } from "@/lib/sync-queue";
-import { getLibrary, LibraryStoreError } from "@/lib/library/store";
+import {
+  libraryStats as libraryStatsFn,
+  LibraryStoreError,
+} from "@/lib/library/store";
 import { TestSyncButton } from "./test-button";
 import { QueuePlayground } from "./components/QueuePlayground";
 import SyncActivityFeed from "@/components/SyncActivityFeed";
@@ -163,15 +166,9 @@ export default async function DashboardPage({
     conflicts: number;
   } | null = null;
   try {
-    const entries = await getLibrary(userId);
-    libraryStats = {
-      total: entries.length,
-      anime: entries.filter((e) => e.kind === "anime").length,
-      manga: entries.filter((e) => e.kind === "manga").length,
-      active: entries.filter((e) => e.status === "watching").length,
-      completed: entries.filter((e) => e.status === "completed").length,
-      conflicts: entries.filter((e) => e.needsDecision).length,
-    };
+    // Counts in SQL — loading 2643 rows to count them made the
+    // dashboard's first paint crawl (and dev-mode worse).
+    libraryStats = await libraryStatsFn(userId);
   } catch (err) {
     if (!(err instanceof LibraryStoreError)) throw err;
   }

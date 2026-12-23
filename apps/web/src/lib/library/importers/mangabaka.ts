@@ -9,6 +9,7 @@ import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getValidMangabakaToken } from "@/lib/mangabaka-refresh";
 import { MANGABAKA_API_BASE, mangabakaHeaders } from "@/lib/mangabaka";
 import { ImportError, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 interface BakaSeries {
   id: number;
@@ -116,16 +117,11 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
   const out: ImportedItem[] = [];
   let page = 1;
   for (;;) {
-    const res = await fetch(
+    const res = await importFetch(
+      "mangabaka",
       `${MANGABAKA_API_BASE}/v1/my/library?page=${page}&limit=50`,
       { headers: mangabakaHeaders(token) },
     );
-    if (!res.ok) {
-      throw new ImportError(
-        "mangabaka",
-        `MangaBaka responded ${res.status} during import`,
-      );
-    }
     const json = (await res.json()) as LibraryResponse;
     for (const entry of json.data ?? []) out.push(normalizeBakaItem(entry));
     if (!json.pagination?.next) break;

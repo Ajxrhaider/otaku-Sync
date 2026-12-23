@@ -9,6 +9,7 @@ import type { MediaKind, Platform } from "@otaku-sync/sync-core";
 import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getAccessToken } from "@/lib/trackers";
 import { ImportError, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 const GRAPHQL = "https://graphql.anilist.co";
 
@@ -17,7 +18,9 @@ async function graphql<T>(
   query: string,
   variables: Record<string, unknown>,
 ): Promise<T> {
-  const res = await fetch(GRAPHQL, {
+  // importFetch retries 429 (Retry-After) and 5xx — AniList's ~30
+  // req/min budget tripped this run before; one blip must not kill it.
+  const res = await importFetch("anilist", GRAPHQL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -25,15 +28,12 @@ async function graphql<T>(
     },
     body: JSON.stringify({ query, variables }),
   });
-  if (!res.ok) {
-    throw new ImportError(
-      "anilist",
-      `AniList responded ${res.status} during import`,
-    );
-  }
   const json = (await res.json()) as { data?: T; errors?: unknown[] };
   if (json.errors?.length) {
-    throw new ImportError("anilist", "AniList rejected the import query");
+    throw new ImportError(
+      "anilist",
+      `AniList rejected the import query: ${JSON.stringify(json.errors).slice(0, 200)}`,
+    );
   }
   if (!json.data) throw new ImportError("anilist", "AniList returned no data");
   return json.data;

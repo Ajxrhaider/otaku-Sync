@@ -8,6 +8,41 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.40] — 2026-12-18
+
+### Fixed
+
+- **Imports: rate-limit retry + self-explaining errors.** All seven
+  full-library importers now fetch through one `importFetch` wrapper
+  (`importers/http.ts`): 429 honours `Retry-After` (5xx and network
+  blips too, exponential backoff, 3 retries, 15 s per-attempt timeout),
+  and a final failure throws with **method + path + status + the first
+  200 chars of the response body** — AniList’s 429 during import is
+  retried instead of aborting the run, and the other failures
+  (Shikimori 404, Kitsu 400, Simkl 412, MU 405) now name the exact
+  endpoint and quote the body that explains what went wrong.
+- **Import speed: O(n) instead of O(n²).** `runImport` builds one
+  `platform:externalId → entryId` index from the user’s existing rows
+  before the run; `findEntryFor` does O(1) lookups against it (a miss
+  is authoritative — no per-item full-kind table scan over the pooler),
+  newly created entries register themselves so in-batch duplicates
+  dedupe, and cross-id hits **backfill `matchKey`** so the next
+  import’s primary lookup succeeds. The 2643-item import that took
+  69 minutes was dominated by rescanning every row for every item.
+- **Library page:** the three independent reads (entries, hierarchy
+  prefs, connected trackers) load in parallel, and the list renders a
+  **48-card window with “Load more”** instead of SSR-ing all 2643 cards
+  (31.6 s of React render per visit). Filters/sort reset to page one.
+- **Dashboard:** stats are counted in SQL (`count`/`groupBy`) instead
+  of loading every library row just to count it.
+
+### Added
+
+- **/status shows database size** — `pg_database_size` on the Database
+  card (best-effort, null when the host disallows it), so “is the
+  database storage full?” is answerable at a glance.
+- Version → A0.0.40.
+
 ## [0.0.39] — 2026-12-18
 
 ### Fixed

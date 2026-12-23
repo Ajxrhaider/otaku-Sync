@@ -7,6 +7,7 @@ import type { MediaKind, Platform } from "@otaku-sync/sync-core";
 import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getValidKitsuToken } from "@/lib/trackers/adapters/kitsu-credentials";
 import { ImportError, seasonFromDate, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 const API = "https://kitsu.io/api/edge";
 
@@ -152,15 +153,9 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
   if (!token) throw new ImportError("kitsu", "Kitsu is not connected");
 
   // Whose list? The authenticated user's own id.
-  const meRes = await fetch(`${API}/users?filter[self]=true`, {
+  const meRes = await importFetch("kitsu", `${API}/users?filter[self]=true`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!meRes.ok) {
-    throw new ImportError(
-      "kitsu",
-      `Kitsu responded ${meRes.status} during import`,
-    );
-  }
   const me = (await meRes.json()) as { data?: Array<{ id: string }> };
   const userIdKitsu = me.data?.[0]?.id;
   if (!userIdKitsu) {
@@ -177,15 +172,9 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
         `&include=${kind},${kind}.genres` +
         `&fields[library-entry]=status,progress,rating,progressed_at` +
         `&fields[${kind}]=titles,canonicalTitle,episodeCount,chapterCount,volumeCount,status,subtype,startDate,posterImage`;
-      const res = await fetch(url, {
+      const res = await importFetch("kitsu", url, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) {
-        throw new ImportError(
-          "kitsu",
-          `Kitsu responded ${res.status} during import`,
-        );
-      }
       const page = (await res.json()) as KitsuPage;
       const items = normalizeKitsuPage(page);
       out.push(...items);
