@@ -8,6 +8,21 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.35] — 2026-12-18
+
+### Fixed
+
+- **`pnpm db:doctor` now works from `apps/web`** — the script was only
+  registered in the root `package.json`, so running it from the
+  directory operators actually live in (where the dev server starts)
+  failed with `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL Command "db:doctor"
+not found`. A delegate script in `apps/web/package.json` runs the
+  same root-level tool (the doctor resolves its own repo root, so both
+  entry points behave identically); `pnpm -w db:doctor` also works
+  from any workspace folder. README documents all three. Verified all
+  three paths live (dead-port → ECONNREFUSED verdict, exit 1).
+- Version → A0.0.35.
+
 ## [0.0.34] — 2026-12-18
 
 ### Added
