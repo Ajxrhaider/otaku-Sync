@@ -4,7 +4,9 @@
 // Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangabaka" | "mangaupdates" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
-// to (AniList GraphQL `Viewer`, MAL `/users/me`, Kitsu `users?filter[self]`,
+// to (AniList GraphQL `Viewer`, MAL `/users/me` — rotates the token
+// through lib/mal-refresh.ts first, because MAL access tokens expire and
+// a raw probe lies about healthy links, Kitsu `users?filter[self]`,
 // Simkl `users/settings`, Shikimori `/api/users/whoami` — rotates the
 // ~1-day token through lib/shikimori-refresh.ts first — MangaBaka
 // `auth/oauth2/userinfo` (the API's own token validator; rotates through
@@ -209,22 +211,43 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, username: String(viewer.name) });
     }
 
-    // platform === "myanimelist"
-    const res = await fetch("https://api.myanimelist.net/v2/users/me", {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      return NextResponse.json(
-        { ok: false, error: "MyAnimeList rejected the stored token." },
-        { status: 502 },
-      );
+    if (platform === "myanimelist") {
+      // Read-through refresh FIRST — MAL access tokens expire, so a raw
+      // probe with the stored token 502s on every account older than the
+      // token lifetime (this exact branch used to report "MyAnimeList
+      // rejected the stored token" for perfectly healthy links; same
+      // rule as Shikimori/MangaBaka above). After rotation, a rejection
+      // is honest: the link itself is dead → Disconnect → Connect.
+      const { getValidMalToken } = await import("@/lib/mal-refresh");
+      const freshToken = await getValidMalToken(session.user.id);
+      if (!freshToken) {
+        return NextResponse.json(
+          { ok: false, error: "MyAnimeList connection not active." },
+          { status: 404 },
+        );
+      }
+      const res = await fetch("https://api.myanimelist.net/v2/users/me", {
+        headers: { Authorization: `Bearer ${freshToken}` },
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        return NextResponse.json(
+          { ok: false, error: "MyAnimeList rejected the stored token." },
+          { status: 502 },
+        );
+      }
+      const me = await res.json().catch(() => null);
+      return NextResponse.json({
+        ok: true,
+        username: String(me?.name ?? ""),
+      });
     }
-    const me = await res.json().catch(() => null);
-    return NextResponse.json({
-      ok: true,
-      username: String(me?.name ?? ""),
-    });
+
+    // Unreachable — every allowed platform is handled above.
+    return NextResponse.json(
+      { error: "Unsupported platform" },
+      { status: 400 },
+    );
   } catch (error) {
     // Timeouts land here too (AbortSignal.timeout throws TimeoutError).
     console.error(

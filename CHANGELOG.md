@@ -8,6 +8,39 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.39] — 2026-12-18
+
+### Fixed
+
+- **"MyAnimeList rejected the stored token" from Settings → Test
+  connection was a false alarm.** The test route probed MAL's
+  `/users/me` with the RAW stored access token — but MAL access tokens
+  expire, so every link older than the token lifetime failed the probe
+  even though sync/import were rotating the token correctly through
+  `lib/mal-refresh.ts` (the Shikimori and MangaBaka branches in the
+  same route already refreshed first; MAL had been left out). The MAL
+  branch now does the read-through refresh first, reports
+  "connection not active" when rotation fails, and only says
+  "rejected the stored token" when a freshly rotated token is still
+  refused — i.e., when the link is genuinely dead and Disconnect →
+  Connect in Settings is the fix.
+- **MAL refresh hardened against the double-spend that BRICKS links:**
+  MAL rotates refresh tokens (the old one dies when a new one is
+  issued). Two concurrent requests that both saw "expired" would spend
+  the same refresh token twice — the second got `invalid_grant` and
+  the stored pair was permanently dead. Rotation is now single-flight
+  per user (all callers share one in-flight promise), the failure log
+  names invalid_grant as "reconnect required", a rotation response
+  that omits `refresh_token` no longer NULLs the credential we
+  refresh with, the token endpoint call has an 8s timeout, and a
+  pure `isMalTokenExpired()` decision (missing expiry = expired,
+  5-minute buffer) carries 3 unit tests — web 100/100.
+- **Push retry on premature 401** — if MAL rejects a token our clock
+  still considers valid (revocation, password change, skew), the
+  adapter now force-rotates once and retries the PUT once; a second
+  401 fails honestly as `unauthorized` instead of retrying blindly.
+- Version → A0.0.39.
+
 ## [0.0.38] — 2026-12-18
 
 ### Added
