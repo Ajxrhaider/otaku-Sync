@@ -10,7 +10,7 @@
 //   * whitespace collapses and the 180-char cap holds.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shortReason } from "./auth-tables";
+import { shortReason, databaseTarget } from "./auth-tables";
 
 test("extracts the host from a full Prisma message with a code frame", () => {
   const err = new Error(
@@ -78,4 +78,44 @@ test("caps at 180 characters and stays single-line", () => {
   assert.ok(reason !== undefined);
   assert.ok(reason.length <= 180, `length ${reason.length}`);
   assert.ok(!reason.includes("\n"));
+});
+
+// ── shortReason v3: codes and empty-message class names ──────────────
+
+test("surfaces a system error code when every message is empty", () => {
+  // The real Neon failure shape: message "", nothing else survived the
+  // Prisma/pg wrap — `code` was the only signal left.
+  const err = new Error("");
+  (err as unknown as { code: string }).code = "ECONNREFUSED";
+  assert.equal(shortReason(err), "ECONNREFUSED");
+});
+
+test("falls back to the typed class name for empty-message errors", () => {
+  const agg = new AggregateError([], "");
+  const err = new Error("Invalid `prisma.$queryRaw()` invocation:");
+  err.cause = agg;
+  // "Error" (the plain class) would say nothing and is skipped by the
+  // walk, but AggregateError identifies the dual-stack shape.
+  assert.equal(shortReason(err), "AggregateError");
+});
+
+// ── databaseTarget: redacted endpoint for boot/hint/status ───────────
+
+test("databaseTarget prints host:port, db and sslmode — never secrets", () => {
+  const target = databaseTarget(
+    "postgresql://appuser:S3cr3tPwss@db.example.com:6543/neondb?sslmode=require",
+  );
+  assert.equal(target, "db.example.com:6543 db=neondb sslmode=require");
+  assert.ok(!target.includes("S3cr3tPwss"));
+  assert.ok(!target.includes("appuser"));
+});
+
+test("databaseTarget defaults the port to 5432 and survives junk", () => {
+  assert.equal(
+    databaseTarget("postgresql://u:p@db.internal/mydb"),
+    "db.internal:5432 db=mydb",
+  );
+  assert.equal(databaseTarget(undefined), undefined);
+  assert.equal(databaseTarget(""), undefined);
+  assert.equal(databaseTarget("not a url"), "unparseable DATABASE_URL");
 });

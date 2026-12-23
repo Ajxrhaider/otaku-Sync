@@ -68,6 +68,18 @@ export function shortReason(err: unknown): string | undefined {
     }
     if (v instanceof Error) {
       if (v.message.trim()) found.push(v.message);
+      // System errors often carry the diagnosis in `code` even when the
+      // message is empty (a real Neon failure surfaced as a bare
+      // "Invalid … invocation:" + an error with message "" and nothing
+      // else — the code was the only surviving signal).
+      const code = (v as { code?: unknown }).code;
+      if (typeof code === "string" && code.trim()) found.push(code.trim());
+      // Empty-message typed errors: the CLASS name is the best remaining
+      // shape signal (AggregateError from dual-stack connects, TypeError).
+      // Plain "Error" is skipped — it says nothing worth printing.
+      if (!v.message.trim() && v.name && v.name !== "Error") {
+        found.push(v.name);
+      }
       // AggregateError (dual-stack connects, multi-attempt sockets).
       const nested = (v as { errors?: unknown }).errors;
       if (Array.isArray(nested)) for (const e of nested) walk(e, depth + 1);
@@ -88,6 +100,7 @@ export function shortReason(err: unknown): string | undefined {
         "err",
         "cause",
         "errors",
+        "code",
         "driverAdapterError",
         "meta",
       ]) {
@@ -124,9 +137,41 @@ export function shortReason(err: unknown): string | undefined {
     if (i >= 0) return m.slice(i, i + 180);
   }
   // 4. Nothing diagnostic: drop Prisma's generic header if anything
-  //    else exists, else fall back to the first message.
+  //    else exists (a bare `code` or the error class name beats it),
+  //    else fall back to the first message.
   const better = flat.find((m) => !m.startsWith("Invalid `prisma."));
   return (better ?? flat[0]).slice(0, 180);
+}
+
+/**
+ * Secret-free description of where the connection pool points, e.g.
+ * `ep-…neon.tech:5432 db=neondb sslmode=require`. User, password and
+ * the raw URL are never included — only hostname, port (explicit or
+ * the pg default 5432), database name and sslmode, which are exactly
+ * the fields an operator must compare when the server connects to a
+ * different endpoint than `prisma db push` does (shell env vs file,
+ * missing port, wrong sslmode). An unparseable URL reports THAT as the
+ * target — a broken URL is itself the finding.
+ */
+export function databaseTarget(
+  url: string | undefined = process.env.DATABASE_URL,
+): string | undefined {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    const port = u.port || "5432"; // pg's default when the URL omits it
+    const db = u.pathname.replace(/^\//, "");
+    const ssl = u.searchParams.get("sslmode");
+    return [
+      `${u.hostname}:${port}`,
+      db ? `db=${db}` : null,
+      ssl ? `sslmode=${ssl}` : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  } catch {
+    return "unparseable DATABASE_URL";
+  }
 }
 
 const UNREACHABLE: AuthTablesState = {
