@@ -67,7 +67,8 @@ jobs:
         run: pnpm build
 
   # HTTP smoke: boots the real dev server and runs scripts/smoke.mjs
-  # against it (13 checks — pages, auth guards, CORS, 404, health). Runs
+  # against it (21 checks — pages, auth guards, CORS, 404, health,
+  # library + queue-flush guards). Runs
   # as a separate job so a smoke-only failure doesn't re-run the build
   # matrix; the dev task here is web+docs only (extension excluded — its
   # watcher is unnecessary for HTTP checks and flaky on CI runners).

@@ -168,6 +168,57 @@ function loadRootEnv(): void {
 
 loadRootEnv();
 
+// ── Security headers (applied to every response) ──────────────────────
+// The app handles OAuth sessions and tracker credentials, so the usual
+// browser hardening belongs here rather than at the mercy of a hosting
+// provider's defaults:
+//
+//   nosniff                 — kills MIME-sniffing of JSON/HTML responses
+//   X-Frame-Options: DENY   — clickjacking (legacy clients); pairs with
+//                             CSP frame-ancestors below
+//   frame-ancestors 'none'  — clickjacking for modern browsers; safe for
+//                             this app because nothing frames it and all
+//                             OAuth flows are top-level redirects
+//   base-uri 'self'         — blocks <base> tag injection that would
+//                             rewrite every relative URL on the page
+//   form-action 'self'      — sign-in/forms can only POST same-origin
+//   Referrer-Policy         — origin-only cross-site (no path leakage
+//                             to third parties like lh3.googleusercontent)
+//   Permissions-Policy      — camera/mic/geolocation/payment/usb/topics
+//                             all off: no page in this app uses them
+//   COOP same-origin        — isolates the browsing context group; this
+//                             app never opens popups, so nothing breaks
+//
+// Deliberately NOT set (documented so nobody "fixes" the omission):
+//   • script/style CSP directives — Next + Turbopack need inline styles
+//     and dev-time eval; a half-strict CSP that breaks rendering teaches
+//     operators to disable CSP entirely. Revisit with nonces/hashes if a
+//     full CSP becomes maintainable.
+//   • Cross-Origin-Resource-Policy — the browser-extension webhook
+//     (/api/sync) fetches this origin cross-origin; same-origin CORP
+//     would silently break the product's core integration.
+//   • HSTS is added only for production builds (below) so plain-HTTP
+//     local dev never pins a scheme browsers cannot undo.
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy":
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy":
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
+// Production-only HSTS: `next dev` never sends it (a dev origin must not
+// be pinned to HTTPS), while `next build`/`next start` and the Vercel
+// deployment do. includeSubDomains is safe here — the app is served from
+// a single apex/host with no HTTP-only subdomains.
+if (process.env.NODE_ENV === "production") {
+  SECURITY_HEADERS["Strict-Transport-Security"] =
+    "max-age=63072000; includeSubDomains";
+}
+
 const nextConfig: NextConfig = {
   // Don't advertise the framework in the X-Powered-By header (minor
   // fingerprinting surface — off by default in production hardening).
@@ -198,6 +249,21 @@ const nextConfig: NextConfig = {
         hostname: "lh3.googleusercontent.com",
       },
     ],
+  },
+  // One catch-all rule: every response (pages, APIs, assets) carries the
+  // hardened header set above. API routes keep their own CORS handling —
+  // these headers don't interfere with it (verified by the OPTIONS smoke
+  // checks in scripts/smoke.mjs).
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: Object.entries(SECURITY_HEADERS).map(([key, value]) => ({
+          key,
+          value,
+        })),
+      },
+    ];
   },
 };
 

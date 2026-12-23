@@ -16,19 +16,21 @@
 //   2. X-Request-ID — generated per request (or preserved from a trusted
 //      caller) so server logs and client errors are correlatable
 //      (voix-erp methodology). Applied to /api/* only.
-//   3. Security headers — applied to ALL matched responses:
-//        X-Content-Type-Options: nosniff        (no MIME sniffing)
-//        X-Frame-Options: DENY                  (no clickjacking frames)
-//        Referrer-Policy: strict-origin-when-cross-origin
-//        Permissions-Policy: camera/mic/geo off
-//        Strict-Transport-Security              (https-only, 1 year)
-//      CSP is deliberately omitted: Next.js inline bootstrap scripts make
-//      a strict policy break hydration without 'unsafe-inline' — revisit
-//      if self-hosting with nonces.
+//   3. Security headers (nosniff, XFO, CSP, Referrer-Policy,
+//      Permissions-Policy, COOP, production HSTS) are defined in ONE
+//      place — next.config.ts `headers()` — so they cover every response
+//      including static assets, and this proxy does not fight them with
+//      per-request overrides (an earlier duplicate here silently won the
+//      Permissions-Policy key with an older, shorter value).
 import { NextResponse, type NextRequest } from "next/server";
 
 // Pages that require a signed-in session (presence-checked here).
-const PROTECTED_PAGES = ["/dashboard", "/settings"];
+// /library joins dashboard/settings because the proxy redirect is a real
+// 307 before any HTML streams — the page-level auth() stays as
+// defense-in-depth but must not be the first line (a route-level
+// loading.tsx would start the stream first and turn the guard into a
+// 200-then-redirect, which breaks crawlers and the smoke suite).
+const PROTECTED_PAGES = ["/dashboard", "/settings", "/library"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -71,18 +73,8 @@ export function proxy(request: NextRequest) {
     response.headers.set("Cache-Control", "no-store");
   }
 
-  // ── 3. Baseline security headers on every response ────────────────
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=()",
-  );
-  response.headers.set(
-    "Strict-Transport-Security",
-    "max-age=63072000; includeSubDomains",
-  );
+  // Security headers deliberately live in next.config.ts (see the
+  // SECURITY_HEADERS block) — static, one definition, every response.
 
   return response;
 }

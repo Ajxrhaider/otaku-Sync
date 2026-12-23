@@ -8,6 +8,50 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.32] — 2026-12-18
+
+### Added
+
+- **Security headers on every response** — a single documented
+  `SECURITY_HEADERS` block in `apps/web/next.config.ts` applied via
+  `headers()`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  CSP limited to non-breaking directives (`frame-ancestors 'none'`,
+  `base-uri 'self'`, `form-action 'self'` — script/style CSP deliberately
+  omitted so Turbopack/Next inline styles and dev eval keep working),
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`
+  with camera/microphone/geolocation/payment/usb/browsing-topics all off,
+  `Cross-Origin-Opener-Policy: same-origin`, and HSTS
+  (`max-age=63072000; includeSubDomains`) only for production builds.
+  Verified live on pages **and** static assets; the extension's CORS
+  preflight still answers 204. Each omission is justified in comments.
+- **Smoke checks for the library + queue-flush endpoints** — 7 new
+  checks (14 → 21): `GET /library` → 307, `GET /status` → 200, and
+  401s for `GET /api/library`, `POST /api/library/{import,update,remove}`
+  and `POST /api/sync/queue/flush` (auth must precede validation).
+  All 21 pass against a live dev server; CI's smoke job now exercises
+  the turn-36/37 routes on every PR.
+
+### Fixed
+
+- **`src/proxy.ts` header duplication** — the proxy set its own
+  per-request header subset whose older, shorter `Permissions-Policy`
+  (`camera/mic/geo` only) silently overrode the config value, and its
+  unconditional HSTS fired even in dev. Headers now live only in
+  `next.config.ts`; the proxy keeps auth short-circuit + correlation
+  ids. `PROTECTED_PAGES` gains `/library`, so it redirects with a real
+  307 from the pipeline before any HTML streams (the posture the proxy
+  comments already document for dashboard/settings).
+
+### Notes
+
+- **TypeScript 7.1.2 evaluated and reverted (bounded attempt)** — all
+  8 workspace `typescript` entries bumped; `pnpm install` clean and
+  `check-types` passed 5/5 on 7.1.2, but `typescript-eslint` hard-refuses
+  TS >= 7 (peer `>=4.8.4 <6.1.0`; upstream issue #10940 open, no canary
+  with support), breaking the `pnpm lint` gate. Reverted to 5.9.2; the
+  upgrade becomes an 8-file bump the day typescript-eslint ships support.
+- Version → A0.0.32.
+
 ## [0.0.31] — 2026-12-18
 
 ### Added

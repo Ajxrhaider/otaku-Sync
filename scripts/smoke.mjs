@@ -21,12 +21,21 @@ const CHECKS = [
   ["GET", "/api/sync/queue", 401, "queue guarded when logged out"],
   ["GET", "/dashboard", 307, "dashboard redirects signed-out users"],
   ["GET", "/settings", 307, "settings redirects signed-out users"],
+  ["GET", "/library", 307, "library redirects signed-out users"],
+  ["GET", "/status", 200, "status page renders (live probes degrade)"],
   ["DELETE", "/api/credentials", 401, "disconnect guarded when logged out"],
   ["POST", "/api/credentials/test", 401, "connection test guarded when logged out"],
   ["GET", "/definitely-not-a-route", 404, "404 page for unknown routes"],
   ["OPTIONS", "/api/sync", 204, "sync CORS preflight answers (extension)"],
   ["POST", "/api/sync/push", 401, "push guarded when logged out"],
   ["OPTIONS", "/api/sync/push", 204, "push CORS preflight answers (extension)"],
+  // Library service + queue flush (turns 36–37): auth must precede
+  // validation, so an anonymous POST answers 401 — never 400/500/429.
+  ["GET", "/api/library", 401, "library record guarded when logged out"],
+  ["POST", "/api/library/import", 401, "library import guarded when logged out"],
+  ["POST", "/api/library/update", 401, "library update guarded when logged out"],
+  ["POST", "/api/library/remove", 401, "library remove guarded when logged out"],
+  ["POST", "/api/sync/queue/flush", 401, "queue flush guarded when logged out"],
 ];
 
 let failed = 0;
