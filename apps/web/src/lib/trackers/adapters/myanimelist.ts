@@ -127,15 +127,25 @@ export const myanimelistAdapter: PlatformAdapter = {
     const body = buildMalForm(set, kind);
     if ([...body.keys()].length === 0) return fail("nothing-to-set");
 
-    const res = await providerFetch(`${API}/${type}/${id}/my_list_status`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: body.toString(),
-    });
-    if (res.status === 401) return fail("unauthorized");
+    const put = (bearer: string) =>
+      providerFetch(`${API}/${type}/${id}/my_list_status`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: body.toString(),
+      });
+    let res = await put(token);
+    if (res.status === 401) {
+      // MAL invalidated the token before our expiry clock noticed
+      // (revocation, password change, clock skew) — force ONE rotation
+      // and retry; a second 401 means the link itself is dead.
+      const rotated = await getValidMalToken(ctx.userId, { force: true });
+      if (!rotated) return fail("unauthorized");
+      res = await put(rotated);
+      if (res.status === 401) return fail("unauthorized");
+    }
     if (!res.ok) {
       console.error(
         "[sync-push] MAL rejected:",
