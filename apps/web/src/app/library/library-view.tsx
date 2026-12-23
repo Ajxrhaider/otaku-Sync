@@ -8,8 +8,9 @@
 // editors (anime + manga), and full-library import with per-platform
 // outcomes. Server data flows in as props; every mutation POSTs to the
 // /api/library routes and revalidates with router.refresh().
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { stepProgress } from "@/lib/library/progress";
 
 // ── Serialized shapes (Dates arrive as ISO strings) ─────────────────────
 export interface PlatformStateJson {
@@ -94,20 +95,27 @@ const STATUS_COLORS: Record<string, string> = {
   dropped: "bg-rose-950/70 text-rose-300 border-rose-900",
 };
 
-function progressText(e: LibraryEntryJson): string {
+/** Every status the unified model carries (sync-core WATCH_STATUSES —
+ *  every tracker's statuses map into these five). Single source for the
+ *  quick card select AND the full edit panel. */
+const STATUS_OPTIONS = [
+  "planned",
+  "watching",
+  "completed",
+  "paused",
+  "dropped",
+] as const;
+
+/** Compact readout inside the −/+ stepper: "Ep. 12 / 24", "Ch. 5". */
+function stepperLabel(e: LibraryEntryJson): string {
   if (e.kind === "manga") {
-    const ch = e.chapter != null ? `Ch. ${e.chapter}` : null;
-    const vol = e.volume != null ? `Vol. ${e.volume}` : null;
-    const parts = [ch, vol].filter(Boolean).join(" · ");
-    const total = e.totalChapters != null ? ` / ${e.totalChapters}` : "";
-    return parts
-      ? `${parts}${ch && e.totalChapters != null ? total : ""}`
-      : "—";
+    const n = e.chapter ?? 0;
+    return e.totalChapters != null
+      ? `Ch. ${n} / ${e.totalChapters}`
+      : `Ch. ${n}`;
   }
-  if (e.episode == null) return "—";
-  return e.totalEpisodes != null
-    ? `Ep. ${e.episode} / ${e.totalEpisodes}`
-    : `Ep. ${e.episode}`;
+  const n = e.episode ?? 0;
+  return e.totalEpisodes != null ? `Ep. ${n} / ${e.totalEpisodes}` : `Ep. ${n}`;
 }
 
 const SEASON_LABELS: Record<string, string> = {
@@ -366,6 +374,11 @@ export function LibraryView({
     volume: "",
   });
   const [editBusy, setEditBusy] = useState(false);
+  // Quick card controls (status select, ± progress stepper): one save
+  // at a time; the ref is the hard guard (state updates are async, so
+  // a double-click could otherwise fire two fan-outs).
+  const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
+  const quickInFlight = useRef(false);
 
   const refresh = () => router.refresh();
 
@@ -522,6 +535,55 @@ export function LibraryView({
       setNotice("Could not save the edit");
     } finally {
       setEditBusy(false);
+    }
+  }
+
+  /**
+   * One-click save from the card controls (status select / ± stepper).
+   * Same /api/library/update + fan-out path as the full edit panel, so
+   * the quick controls can never drift from "Save & sync".
+   */
+  async function quickUpdate(
+    e: LibraryEntryJson,
+    set: Record<string, unknown>,
+    label: string,
+  ) {
+    if (quickInFlight.current) return; // hard guard against double-fire
+    quickInFlight.current = true;
+    setQuickBusyId(e.id);
+    try {
+      const res = await fetch("/api/library/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryId: e.id, kind: e.kind, set }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (res.ok) {
+        setNotice(`${label} — synced to ${e.states.length || 1} platform(s).`);
+        refresh();
+      } else {
+        setNotice(data.error ?? "Could not save the change");
+      }
+    } catch {
+      setNotice("Could not save the change");
+    } finally {
+      quickInFlight.current = false;
+      setQuickBusyId(null);
+    }
+  }
+
+  /** ± stepper click: clamp the next value, skip no-ops at the bounds. */
+  function stepEntry(e: LibraryEntryJson, dir: 1 | -1) {
+    if (e.kind === "manga") {
+      const next = stepProgress(e.chapter, e.totalChapters, dir);
+      if (next === (e.chapter ?? 0)) return;
+      void quickUpdate(e, { chapter: next }, `Chapter → ${next}`);
+    } else {
+      const next = stepProgress(e.episode, e.totalEpisodes, dir);
+      if (next === (e.episode ?? 0)) return;
+      void quickUpdate(e, { episode: next }, `Episode → ${next}`);
     }
   }
 
@@ -910,18 +972,69 @@ export function LibraryView({
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`text-[11px] font-semibold border rounded-full px-2.5 py-0.5 ${
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                        {/* Quick status — one click; saves through the same
+                            update + fan-out path as the full edit panel. */}
+                        <select
+                          aria-label={`Status for ${e.title}`}
+                          value={e.status ?? ""}
+                          disabled={quickBusyId != null}
+                          onChange={(ev) =>
+                            quickUpdate(
+                              e,
+                              { status: ev.target.value },
+                              `Status → ${statusLabel(ev.target.value, e.kind)}`,
+                            )
+                          }
+                          className={`text-[11px] font-semibold border rounded-full px-2 py-1 cursor-pointer disabled:opacity-50 [color-scheme:dark] ${
                             STATUS_COLORS[e.status ?? ""] ??
                             "bg-gray-800 text-gray-300 border-gray-700"
                           }`}
                         >
-                          {statusLabel(e.status, e.kind)}
-                        </span>
-                        <span className="text-sm font-mono text-gray-300">
-                          {progressText(e)}
-                        </span>
+                          {e.status == null && (
+                            <option value="" disabled>
+                              No status
+                            </option>
+                          )}
+                          {STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {statusLabel(st, e.kind)}
+                            </option>
+                          ))}
+                        </select>
+                        {/* Progress stepper — mark the episode/chapter you
+                            are on; clamped by lib/library/progress. */}
+                        <div
+                          className="flex items-center border border-gray-700 rounded-md overflow-hidden text-sm font-mono bg-gray-950"
+                          title="Mark the episode you're on — saves and syncs to every platform"
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Previous ${e.kind === "manga" ? "chapter" : "episode"} for ${e.title}`}
+                            disabled={quickBusyId != null}
+                            onClick={() => stepEntry(e, -1)}
+                            className="px-2 py-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 disabled:opacity-40 transition-colors"
+                          >
+                            −
+                          </button>
+                          <span className="px-1.5 py-1 text-gray-300 whitespace-nowrap">
+                            {stepperLabel(e)}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Next ${e.kind === "manga" ? "chapter" : "episode"} for ${e.title}`}
+                            disabled={quickBusyId != null}
+                            onClick={() => stepEntry(e, 1)}
+                            className="px-2 py-1 text-gray-400 hover:bg-gray-800 hover:text-gray-200 disabled:opacity-40 transition-colors"
+                          >
+                            +
+                          </button>
+                        </div>
+                        {e.kind === "manga" && e.volume != null && (
+                          <span className="text-sm font-mono text-gray-400">
+                            Vol. {e.volume}
+                          </span>
+                        )}
                         {e.score != null && (
                           <span className="text-sm text-amber-300">
                             ★ {e.score}
@@ -1046,13 +1159,7 @@ export function LibraryView({
                             }
                             className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
                           >
-                            {[
-                              "planned",
-                              "watching",
-                              "completed",
-                              "paused",
-                              "dropped",
-                            ].map((st) => (
+                            {STATUS_OPTIONS.map((st) => (
                               <option key={st} value={st}>
                                 {statusLabel(st, e.kind)}
                               </option>
