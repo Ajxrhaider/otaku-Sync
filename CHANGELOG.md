@@ -8,6 +8,33 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.37] — 2026-12-18
+
+### Added
+
+- **Quick status control on every library card** — the passive status
+  badge is now a live select (No status / Planned / Watching /
+  Completed / On hold / Dropped; labels adapt to Reading for manga).
+  One change saves through the same `/api/library/update` + fan-out
+  path as the full edit panel, so the card and "Save & sync" can never
+  disagree. Single source of truth (`STATUS_OPTIONS`) shared with the
+  edit panel.
+- **Episode/chapter stepper on every card** — `− Ep. 12 / 24 +`
+  (manga: `− Ch. 5 / 100 +`, volume shown alongside). One tap marks
+  where you are; bounds are enforced by a new pure helper
+  `lib/library/progress.ts` (never below 0, never above a known
+  total, unknown total = unbounded, first "+" from untracked = 1) with
+  5 unit tests. Hard in-flight guard (ref) prevents double fan-outs
+  from rapid clicks; buttons disable while saving; failures surface in
+  the existing notice bar. Actions row now wraps for narrow viewports.
+
+### Changed
+
+- The full Edit panel remains for exact values (type a precise
+  episode/chapter/volume, remove the title) — the quick controls cover
+  the everyday "bump episode / flip status" loop without opening it.
+- Version → A0.0.37.
+
 ## [0.0.36] — 2026-12-18
 
 ### Fixed
