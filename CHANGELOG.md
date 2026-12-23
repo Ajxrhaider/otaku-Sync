@@ -8,6 +8,51 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.33] — 2026-12-18
+
+### Fixed
+
+- **Database-failure reasons now survive the cause chain** — a real
+  Neon outage rendered on every surface as the useless bare header
+  `Invalid prisma.$queryRaw() invocation:` because Prisma buries the
+  actual cause (TLS, DNS, auth, dual-stack `AggregateError`) in
+  `cause` / `meta.driverAdapterError` / `errors[]`. `shortReason()`
+  now walks the whole tree (same idea as the auth logger's
+  `rootCauseMessage`), picks the diagnostic fragment
+  ("Can't reach database server at host:port", "password
+  authentication failed…", "connect ETIMEDOUT…") and keeps the
+  180-char single-line contract — so `[boot]`, `[auth][hint]`,
+  `/status` and `/auth/error` all name the real failure. Six
+  regression tests pin the behaviours (code-frame extraction, bare
+  header + cause, meta-only detail, AggregateError, string throws,
+  cap).
+- **SyncActivity audit logging no longer drowns output** — the
+  best-effort `syncActivity.create` catch printed the full
+  PrismaClientKnownRequestError (40+ lines) per assertion; DB-less
+  test runs produced hundreds of lines of P1001 noise. Now one
+  compact line with the shortReason fragment in dev/prod, and
+  silence in test context (the suite is DB-less by design via the
+  module's localhost mock fallback).
+- **Turbopack whole-project tracing warnings on `next build`** —
+  `env-scan.ts`'s intentional dynamic `existsSync`/`path.join`
+  discovery triggered three "Dynamic filesystem access causes
+  tracing of the whole project" warnings, which Next flags as a
+  deployment size/failure risk. Added `turbopackIgnore` markers at
+  the call sites (runtime behaviour unchanged); build now emits
+  zero of these warnings.
+
+### Notes
+
+- User's machine: `pnpm db:push` reaches Neon and reports schema in
+  sync; all 21 smoke checks + 74→80 tests pass there. The dev
+  server's DB failure is now diagnosable via the cause-aware reason
+  (bisect steps: shell-vs-file DATABASE_URL, app probe outside
+  Next). Tests' `127.0.0.1:5432` P1001 = the documented mock
+  fallback, not a bug (now silent). Plasmo's post-build registry
+  version check timing out is a network flake — the extension build
+  itself succeeded.
+- Version → A0.0.33.
+
 ## [0.0.32] — 2026-12-18
 
 ### Added

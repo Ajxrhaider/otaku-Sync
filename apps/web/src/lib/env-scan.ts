@@ -69,13 +69,34 @@ export interface EnvDiagnostics {
 // that cwd); the nested check covers tools invoked from the repo root.
 function resolveAppDir(): string {
   const cwd = process.cwd();
-  if (existsSync(path.join(cwd, "next.config.ts"))) return cwd;
-  const nested = path.join(cwd, "apps/web");
-  if (existsSync(path.join(nested, "next.config.ts"))) return nested;
+  // turbopackIgnore markers: this dynamic discovery is intentional (the
+  // module runs under dev AND build AND serves /status + /api/health),
+  // but Turbopack's static analysis otherwise traces the WHOLE project
+  // into the server bundle — Next warns this can blow past deployment
+  // size limits. Runtime behaviour is unchanged; only the trace opt-out.
+  if (
+    existsSync(
+      /*turbopackIgnore: true*/ path.join(
+        /*turbopackIgnore: true*/ cwd,
+        "next.config.ts",
+      ),
+    )
+  )
+    return cwd;
+  const nested = path.join(/*turbopackIgnore: true*/ cwd, "apps/web");
+  if (
+    existsSync(
+      /*turbopackIgnore: true*/ path.join(
+        /*turbopackIgnore: true*/ nested,
+        "next.config.ts",
+      ),
+    )
+  )
+    return nested;
   return cwd;
 }
 const APP_DIR = resolveAppDir();
-const REPO_ROOT = path.join(APP_DIR, "../..");
+const REPO_ROOT = path.join(/*turbopackIgnore: true*/ APP_DIR, "../..");
 
 /** The credential keys this scan understands (names only, never values). */
 const CREDENTIAL_KEYS = [
