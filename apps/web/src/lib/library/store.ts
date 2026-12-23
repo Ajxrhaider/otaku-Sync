@@ -221,10 +221,24 @@ function fillMissing(
  * Ingest one platform snapshot for a user: match, store the snapshot,
  * merge into the canonical record under the effective hierarchy.
  */
+export interface IngestOptions {
+  /**
+   * What to do when the title is ALREADY in the library.
+   *  - "merge" (default): upsert this item's snapshot and re-run the
+   *    newest-first merge — the import path.
+   *  - "keep": return the existing entry untouched. The catalog Add
+   *    flow uses this — a fresh catalog snapshot carries progressAt=now
+   *    and would win the newest-first merge, silently clobbering real
+   *    progress with "planned".
+   */
+  existingBehavior?: "merge" | "keep";
+}
+
 export async function ingestItem(
   userId: string,
   item: ImportedItem,
   prefs: HierarchyPrefs,
+  options: IngestOptions = {},
 ): Promise<IngestResult> {
   const kind = item.kind;
   const altIds = item.altIds ?? {};
@@ -331,6 +345,17 @@ export async function ingestItem(
       console.warn("[library] create failed:", err);
       throw new LibraryStoreError("Library storage is not available yet");
     }
+  }
+
+  // Catalog Add "keep": already tracked → report it back with zero
+  // mutation (no snapshot upsert, no canonical recompute).
+  if (options.existingBehavior === "keep") {
+    return {
+      entryId: row.id,
+      created: false,
+      adopted: false,
+      needsDecision: false,
+    };
   }
 
   // ── Existing title: upsert the snapshot, then merge ───────────────────

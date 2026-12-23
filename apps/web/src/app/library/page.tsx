@@ -84,6 +84,12 @@ export default async function LibraryPage() {
           </div>
           <div className="flex items-center gap-3">
             <Link
+              href="/discover"
+              className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg transition-colors"
+            >
+              Discover
+            </Link>
+            <Link
               href="/dashboard"
               className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 px-4 py-2 rounded-lg transition-colors"
             >

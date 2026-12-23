@@ -8,6 +8,45 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.38] — 2026-12-18
+
+### Added
+
+- **/discover — catalog search + add (the tracking-service loop).**
+  Search the global anime/manga catalog by title (AniList public
+  GraphQL — no token needed; English/romaji/native titles, format,
+  year, episode/chapter totals, community score, description) and add
+  any result straight into your library. Before this, a title could
+  only enter the record by importing it from a tracker you already
+  used — Discover makes the service standalone. Debounced
+  search-as-you-type (400 ms, latest-wins sequencing), anime/manga
+  toggle, cover grid, per-card Add with "✓ In library" flip and a
+  notice bar with a Library shortcut. New "Discover" buttons on the
+  Library and Dashboard headers.
+- **POST /api/library/add** — validated by the pure
+  `lib/catalog/add.ts` parser (ids numeric-only, titles clamped,
+  genres capped, cover must be http(s), year/season/total ranges —
+  nothing untrusted reaches Prisma; unknown status falls back to
+  "planned", so an Add can never claim progress the user didn't ask
+  for). Ingests with the new `existingBehavior: "keep"` option: if
+  the title is already tracked the route returns the existing entry
+  **untouched** — a fresh catalog snapshot carries progressAt=now and
+  would otherwise win the newest-first merge and silently clobber real
+  progress with "planned". Cross-platform fan-out stays empty for
+  fresh adds (the only id held is AniList's own, and fanout never
+  pushes a platform its own value); normal imports attach the other
+  platforms' ids later.
+- **GET /api/catalog/search** — auth + 30 req/min/user rate limit +
+  60 s in-process cache (search-as-you-type must not burn AniList's
+  ~30 req/min budget); upstream failures surface as human 502
+  messages. AniList field conventions copied from the existing
+  importer so a Discover add and a later AniList import dedupe to one
+  record.
+- Catalog mapper + add parser unit-tested (9 tests: full-row mapping,
+  title fallbacks, HTML description stripping, payload acceptance,
+  junk rejection, clamp/filter rules) — web 98/98.
+- Version → A0.0.38.
+
 ## [0.0.37] — 2026-12-18
 
 ### Added

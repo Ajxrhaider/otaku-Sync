@@ -226,6 +226,14 @@ export default async function DashboardPage({
               />
             )}
 
+            {/* Discover — catalog search + add (the "find something new" flow) */}
+            <Link
+              href="/discover"
+              className="text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg transition-colors"
+            >
+              Discover
+            </Link>
+
             {/* Library — the watch/read record (hierarchy sync) */}
             <Link
               href="/library"
