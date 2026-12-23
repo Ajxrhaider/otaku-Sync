@@ -17,6 +17,7 @@ import type {
   ProgressMutation,
 } from "@otaku-sync/sync-core";
 import { prisma } from "@otaku-sync/db";
+import { shortReason } from "@/lib/auth-tables";
 import { findAnimeMappingByPlatform } from "@/lib/mapping-resolver";
 import { registerAppAdapters } from "@/lib/trackers/adapters";
 
@@ -121,7 +122,20 @@ export async function pushMutation(
         },
       });
     } catch (err) {
-      console.warn("[sync-push] could not record SyncActivity row:", err);
+      // Best-effort audit — ONE compact line, never a stack dump. A
+      // DB-less run used to print the full PrismaClientKnownRequestError
+      // (40+ lines) per assertion and drowned every real signal in test
+      // output. Tests hit the module's localhost mock URL by design, so
+      // stay quiet there entirely; dev/prod keep the one-liner with the
+      // diagnostic fragment (host/TLS/auth) from shortReason.
+      const inTests =
+        Boolean(process.env.NODE_TEST_CONTEXT) ||
+        process.env.npm_lifecycle_event === "test";
+      if (!inTests) {
+        console.warn(
+          `[sync-push] activity audit skipped: ${shortReason(err) ?? "database unavailable"}`,
+        );
+      }
     }
   }
 
