@@ -23,6 +23,13 @@
 //                  IPv6 route" (classic empty-message AggregateError)
 //                  from a real TLS failure
 //
+// The ladder caught a real outage in this shape: IPv6 → ENETUNREACH,
+// the default dual-stack path → ETIMEDOUT on every address, while a
+// forced-IPv4 handshake completed with TLSv1.3 and a trusted cert —
+// i.e. the network is fine and Node's multi-family race is what fails
+// (Rust's engine never takes that path, which is why `prisma db push`
+// worked while every JS connection died). The verdict names the fix.
+//
 // Each failure prints name/code/message/reason/verifyError/nested
 // errors/stack head — everything an empty `message` usually hides.
 // A verdict block maps the outcome pattern to the likely fix.
@@ -38,7 +45,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CONNECT_TIMEOUT_MS = 5_000;
+const CONNECT_TIMEOUT_MS = 10_000; // retransmit headroom on long RTT paths
 
 // ── 1. URL discovery (same precedence the app uses) ─────────────────
 function loadUrl() {
@@ -127,10 +134,10 @@ function dnsProbe(host) {
 }
 
 // ── 3. TCP ──────────────────────────────────────────────────────────
-function tcpProbe(host, port) {
+function tcpProbe(host, port, family) {
   return withTimeout(
     new Promise((resolve) => {
-      const socket = netConnect({ host, port });
+      const socket = netConnect({ host, port, ...(family ? { family } : {}) });
       socket.setTimeout(CONNECT_TIMEOUT_MS, () => {
         socket.destroy();
         resolve(fail(Object.assign(new Error("TCP connect timed out"), { code: "ETIMEDOUT" })));
@@ -199,7 +206,7 @@ function reportStep(n, title, result) {
   }
 }
 
-function verdict({ tcp, tls, tlsNoVerify, tlsIpv4 }) {
+function verdict({ tcp, tcpIpv4, tls, tlsNoVerify, tlsIpv4 }) {
   line("");
   line("── Verdict ──────────────────────────────────────────────");
   if (tls.ok) {
@@ -209,11 +216,26 @@ function verdict({ tcp, tls, tlsNoVerify, tlsIpv4 }) {
     line("    run `pnpm db:push` and paste its output.");
     return true;
   }
-  if (!tcp.ok) {
-    line("  ✗ TCP connect failed — nothing is listening / reachable at");
-    line("    host:port from this machine. Check the port (Neon pooler =");
-    line("    6543, direct = 5432; a URL without a port means 5432), any");
-    line("    firewall/VPN, and whether the host in DATABASE_URL is right.");
+  // Forced IPv4 works but the default path does not → the network is
+  // proven fine (TLSv1.3 + trusted cert over solo IPv4); Node's
+  // multi-family race is the broken layer. Checked BEFORE the generic
+  // "nothing listening" verdict — that message would contradict step 6.
+  if ((tcpIpv4.ok || tlsIpv4.ok) && (!tcp.ok || !tls.ok)) {
+    line("  ✗ Default dual-stack connect path fails (IPv6 unreachable and/or");
+    line("    the multi-family race timing out) while FORCED IPv4 works —");
+    line("    step 6 proved the endpoint is healthy (TLSv1.3, trusted cert).");
+    line("    This is the failure that kills every JS/pg connection while");
+    line("    Rust's `prisma db push` succeeds. Fix — run the dev server with:");
+    line('      NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" pnpm dev');
+    line("    (the repo's dev/start scripts already set both flags as of");
+    line("    A0.0.36 — plain `pnpm dev` after git pull).");
+    return false;
+  }
+  if (!tcp.ok && !tcpIpv4.ok) {
+    line("  ✗ TCP connect failed on BOTH the default and forced-IPv4 paths —");
+    line("    nothing is reachable at host:port from this machine. Check the");
+    line("    port (Neon pooler = 6543, direct = 5432; a URL without a port");
+    line("    means 5432), any firewall/VPN, and the host in DATABASE_URL.");
     return false;
   }
   if (!tls.ok && tlsNoVerify.ok) {
@@ -262,23 +284,29 @@ async function main() {
   reportStep(1, `DNS ${target.host}`, dns);
 
   const tcp = await tcpProbe(target.host, target.port);
-  reportStep(2, `TCP ${target.host}:${target.port}`, tcp);
+  reportStep(2, `TCP ${target.host}:${target.port} (default dual-stack)`, tcp);
+
+  // Forced-IPv4 TCP: the single most decisive split — if this works
+  // while (2) fails, the network is fine and Node's multi-family race
+  // is the broken layer.
+  const tcpIpv4 = await tcpProbe(target.host, target.port, 4);
+  reportStep(3, "TCP family:4 (forced IPv4)", tcpIpv4);
 
   // Without a TCP path the TLS steps would just repeat the same
   // failure — still run the no-verify variant: it is the cheapest
   // confirmation that nothing is listening.
   const tls = await tlsProbe(target.host, target.port);
-  reportStep(3, "TLS (verify ON — what pg does)", tls);
+  reportStep(4, "TLS (verify ON — what pg does)", tls);
 
   const tlsNoVerify = await tlsProbe(target.host, target.port, {
     rejectUnauthorized: false,
   });
-  reportStep(4, "TLS (verify OFF — cert-layer split)", tlsNoVerify);
+  reportStep(5, "TLS (verify OFF — cert-layer split)", tlsNoVerify);
 
   const tlsIpv4 = await tlsProbe(target.host, target.port, { family: 4 });
-  reportStep(5, "TLS (verify ON, family:4 — IPv6 split)", tlsIpv4);
+  reportStep(6, "TLS (verify ON, family:4 — IPv6 split)", tlsIpv4);
 
-  const healthy = verdict({ tcp, tls, tlsNoVerify, tlsIpv4 });
+  const healthy = verdict({ tcp, tcpIpv4, tls, tlsNoVerify, tlsIpv4 });
   line("");
   line(healthy ? "Next: pnpm db:push" : "Next: fix the verdict above, then re-run pnpm db:doctor");
   process.exit(healthy ? 0 : 1);

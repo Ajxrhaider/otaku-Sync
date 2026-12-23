@@ -8,6 +8,31 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.36] — 2026-12-18
+
+### Fixed
+
+- **The actual outage, proven and fixed: Node's multi-family connect
+  race.** `pnpm db:doctor` on the reporter's machine showed the exact
+  split: DNS ✓ (3×A + 3×AAAA), default dual-stack TCP → `ETIMEDOUT`
+  on every IPv4 and `ENETUNREACH` on every IPv6, dual-stack TLS →
+  timeout — while **forced-IPv4 TLS completed with TLSv1.3 and a
+  trusted cert valid to 2027**. The endpoint is healthy; Node's
+  happy-eyeballs path is what fails (Rust's engine never takes it —
+  which is why `prisma db push` worked while every JS/pg connection,
+  including the app's driver-adapter probe, died with an empty
+  message). `dev` and `start` now bake
+  `NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection"`
+  so plain `pnpm dev` connects over the proven-good path. Verified:
+  flags parse under NODE_OPTIONS, dev boots, smoke 21/21.
+- **db:doctor verdict no longer contradicts its own evidence** — the
+  "nothing is listening" branch used to win even when step 6 (forced
+  IPv4) succeeded; the dual-stack verdict now fires first and prints
+  the exact fix command. New step 3 (TCP family:4) makes the split
+  visible one layer earlier, and connect timeouts went 5s → 10s for
+  long-RTT retransmit headroom.
+- Version → A0.0.36.
+
 ## [0.0.35] — 2026-12-18
 
 ### Fixed
