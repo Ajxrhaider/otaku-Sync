@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" next start",
     "lint": "eslint --max-warnings 0",
     "test": "tsx --test src/lib/*.test.ts src/lib/trackers/adapters/*.test.ts src/lib/library/*.test.ts src/lib/library/importers/*.test.ts",
     "check-types": "next typegen && tsc --noEmit",
