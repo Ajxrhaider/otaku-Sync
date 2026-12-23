@@ -53,20 +53,22 @@ export default async function LibraryPage() {
     );
   }
 
-  let entries: unknown[] = [];
-  let degraded = false;
-  try {
-    entries = await getLibrary(userId);
-  } catch (err) {
-    if (err instanceof LibraryStoreError) {
-      degraded = true; // pre-migration deployment — the view explains it
-    } else {
-      throw err;
-    }
-  }
-
-  const prefs = await loadHierarchyPrefs(userId);
-  const connected = await getConnectedTrackers(userId);
+  // Three independent reads — run them together (sequential awaits
+  // stacked three pooler round-trips on every library render).
+  const [entriesResult, prefs, connected] = await Promise.all([
+    getLibrary(userId)
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch((err: unknown) => {
+        if (err instanceof LibraryStoreError) {
+          return { ok: false as const, rows: [] as unknown[] };
+        }
+        throw err;
+      }),
+    loadHierarchyPrefs(userId),
+    getConnectedTrackers(userId),
+  ]);
+  const degraded = !entriesResult.ok; // pre-migration — view explains it
+  const entries = entriesResult.rows;
 
   // Dates → ISO strings for the client boundary.
   const serialized = JSON.parse(JSON.stringify(entries)) as LibraryEntryJson[];

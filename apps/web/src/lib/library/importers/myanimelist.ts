@@ -7,6 +7,7 @@
 import type { MediaKind, Platform } from "@otaku-sync/sync-core";
 import { fromProviderStatus } from "@/lib/trackers/adapters/status-maps";
 import { getValidMalToken } from "@/lib/mal-refresh";
+import { importFetch } from "./http";
 import {
   ImportError,
   firstString,
@@ -116,15 +117,9 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
       const url =
         `${BASE}/users/@me/${kind}list` +
         `?nsfw=true&limit=${limit}&offset=${offset}&fields=${encodeURIComponent(fieldsFor(kind))}`;
-      const res = await fetch(url, {
+      const res = await importFetch("myanimelist", url, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) {
-        throw new ImportError(
-          "myanimelist",
-          `MyAnimeList responded ${res.status} during import`,
-        );
-      }
       const json = (await res.json()) as MalListResponse;
       for (const row of json.data) out.push(normalizeMalItem(row, kind));
       if (!json.paging?.next) break;

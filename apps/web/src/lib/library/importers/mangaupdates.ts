@@ -14,6 +14,7 @@ import {
   MANGAUPDATES_USER_AGENT,
 } from "@/lib/mangaupdates";
 import { ImportError, type ImportedItem } from "./types";
+import { importFetch } from "./http";
 
 interface MuList {
   id: number | string;
@@ -101,15 +102,11 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
     throw new ImportError("mangaupdates", "MangaUpdates is not connected");
   }
 
-  const listsRes = await fetch(`${MANGAUPDATES_API_BASE}/lists`, {
-    headers: headers(token),
-  });
-  if (!listsRes.ok) {
-    throw new ImportError(
-      "mangaupdates",
-      `MangaUpdates responded ${listsRes.status} during import`,
-    );
-  }
+  const listsRes = await importFetch(
+    "mangaupdates",
+    `${MANGAUPDATES_API_BASE}/lists`,
+    { headers: headers(token) },
+  );
   const lists = (await listsRes.json()) as MuList[] | { lists?: MuList[] };
   const rows = Array.isArray(lists) ? lists : (lists.lists ?? []);
 
@@ -117,7 +114,8 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
   for (const list of rows) {
     let page = 1;
     for (;;) {
-      const res = await fetch(
+      const res = await importFetch(
+        "mangaupdates",
         `${MANGAUPDATES_API_BASE}/lists/${list.id}/search`,
         {
           method: "POST",
@@ -125,12 +123,6 @@ export async function fetchLibrary(userId: string): Promise<ImportedItem[]> {
           body: JSON.stringify({ search: "", page, perpage: 100 }),
         },
       );
-      if (!res.ok) {
-        throw new ImportError(
-          "mangaupdates",
-          `MangaUpdates responded ${res.status} during list import`,
-        );
-      }
       const json = (await res.json()) as MuSearchResponse;
       const results = json.results ?? [];
       for (const item of results) {

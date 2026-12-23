@@ -78,7 +78,9 @@ type EntryRow = {
   createdAt: Date;
 };
 
-function platformIdsOf(row: { platformIds: unknown }): Record<string, string> {
+export function platformIdsOf(row: {
+  platformIds: unknown;
+}): Record<string, string> {
   const raw = row.platformIds;
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const out: Record<string, string> = {};
@@ -133,6 +135,43 @@ function effectiveHierarchy(
 }
 
 /** All entries for a user with their per-platform states (safe → throws). */
+/** Dashboard counters — computed in SQL (counts/groupBy), never ships rows. */
+export async function libraryStats(userId: string): Promise<{
+  total: number;
+  anime: number;
+  manga: number;
+  active: number;
+  completed: number;
+  conflicts: number;
+}> {
+  try {
+    const [total, conflicts, byKind, active, completed] = await Promise.all([
+      prisma.libraryEntry.count({ where: { userId } }),
+      prisma.libraryEntry.count({ where: { userId, needsDecision: true } }),
+      prisma.libraryEntry.groupBy({
+        by: ["kind"],
+        where: { userId },
+        _count: { _all: true },
+      }),
+      prisma.libraryEntry.count({ where: { userId, status: "watching" } }),
+      prisma.libraryEntry.count({ where: { userId, status: "completed" } }),
+    ]);
+    const kindCount = (k: string) =>
+      byKind.find((r) => r.kind === k)?._count?._all ?? 0;
+    return {
+      total,
+      anime: kindCount("anime"),
+      manga: kindCount("manga"),
+      active,
+      completed,
+      conflicts,
+    };
+  } catch (err) {
+    console.warn("[library] stats failed:", err);
+    throw new LibraryStoreError("Library storage is not available yet");
+  }
+}
+
 export async function getLibrary(userId: string) {
   try {
     return await prisma.libraryEntry.findMany({
@@ -158,23 +197,53 @@ async function findEntryFor(
   platform: string,
   externalId: string,
   altIds: Record<string, string>,
+  idIndex?: Map<string, string>,
 ): Promise<{ id: string } | null> {
+  const candidates: Array<[string, string]> = [[platform, externalId]];
+  for (const [p, id] of Object.entries(altIds)) candidates.push([p, id]);
+
   try {
     const byKey = await prisma.libraryEntry.findUnique({
       where: { userId_matchKey: { userId, matchKey } },
       select: { id: true },
     });
-    if (byKey) return byKey;
+    if (byKey) {
+      remember(idIndex, candidates, byKey.id);
+      return byKey;
+    }
   } catch (err) {
     console.warn("[library] match-key lookup failed:", err);
     throw new LibraryStoreError("Library storage is not available yet");
   }
 
-  // Cross-id scan: same kind, any stored platform id equal to ours or to
-  // one of the importer's cross-ids (AniList idMal, Simkl mal, …).
-  const candidates: Array<[string, string]> = [[platform, externalId]];
-  for (const [p, id] of Object.entries(altIds)) candidates.push([p, id]);
+  // Run-scoped index (import path): O(1) lookups, and a miss is
+  // authoritative — the index was built from every existing row.
+  if (idIndex) {
+    for (const [p, id] of candidates) {
+      const hit = idIndex.get(`${p}:${id}`);
+      if (hit) {
+        // First time this row is seen under its mapping key — promote
+        // matchKey so the NEXT import's findUnique hits and never even
+        // reaches this branch (title:… keys are weaker; don't downgrade).
+        if (matchKey.startsWith("mapping:")) {
+          try {
+            await prisma.libraryEntry.updateMany({
+              where: { id: hit, matchKey: { not: matchKey } },
+              data: { matchKey },
+            });
+          } catch {
+            // Unique conflict (another row owns the key) — harmless.
+          }
+        }
+        remember(idIndex, candidates, hit);
+        return { id: hit };
+      }
+    }
+    return null;
+  }
 
+  // Fallback (no index — single-item callers): cross-id scan over the
+  // kind, any stored platform id equal to ours or a cross-id.
   const rows = await prisma.libraryEntry.findMany({
     where: { userId, kind },
     select: { id: true, matchKey: true, platformIds: true },
@@ -182,10 +251,23 @@ async function findEntryFor(
   for (const row of rows) {
     const ids = platformIdsOf(row);
     for (const [p, id] of candidates) {
-      if (ids[p] === id) return { id: row.id };
+      if (ids[p] === id) {
+        remember(idIndex, candidates, row.id);
+        return { id: row.id };
+      }
     }
   }
   return null;
+}
+
+/** Register discovered id → entry so later items in the run are O(1). */
+function remember(
+  idIndex: Map<string, string> | undefined,
+  candidates: Array<[string, string]>,
+  entryId: string,
+): void {
+  if (!idIndex) return;
+  for (const [p, id] of candidates) idIndex.set(`${p}:${id}`, entryId);
 }
 
 /**
@@ -232,6 +314,17 @@ export interface IngestOptions {
    *    progress with "planned".
    */
   existingBehavior?: "merge" | "keep";
+
+  /**
+   * Cross-id index for a WHOLE import run: `platform:externalId` →
+   * entryId, built once by runImport. With an index, findEntryFor does
+   * O(1) map lookups instead of loading every row of the kind over the
+   * wire per item (the O(n²) that made a 2643-item import take 69
+   * minutes). When provided, a miss means "truly new" — no DB scan.
+   * The map is mutated as entries are created so in-batch duplicates
+   * dedupe too.
+   */
+  idIndex?: Map<string, string>;
 }
 
 export async function ingestItem(
@@ -262,6 +355,7 @@ export async function ingestItem(
         item.platform,
         item.externalId,
         altIds,
+        options.idIndex,
       );
       if (hit) {
         row = (await prisma.libraryEntry.findUnique({
@@ -335,6 +429,7 @@ export async function ingestItem(
           },
         },
       });
+      remember(options.idIndex, Object.entries(ids), created.id);
       return {
         entryId: created.id,
         created: true,

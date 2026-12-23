@@ -118,6 +118,12 @@ function stepperLabel(e: LibraryEntryJson): string {
   return e.totalEpisodes != null ? `Ep. ${n} / ${e.totalEpisodes}` : `Ep. ${n}`;
 }
 
+/**
+ * Cards rendered per page. The library SSR'd all 2643 cards on every
+ * visit (31.6s of React render) — only a window ships to the DOM now.
+ */
+const PAGE_SIZE = 48;
+
 const SEASON_LABELS: Record<string, string> = {
   winter: "Winter",
   spring: "Spring",
@@ -379,6 +385,8 @@ export function LibraryView({
   // a double-click could otherwise fire two fan-outs).
   const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
   const quickInFlight = useRef(false);
+  /** Current window into `filtered` — advanced by Load more. */
+  const [page, setPage] = useState(1);
 
   const refresh = () => router.refresh();
 
@@ -454,10 +462,39 @@ export function LibraryView({
     conflictsOnly,
   ]);
 
+  // The window the DOM renders: first `page * PAGE_SIZE` of the filtered
+  // and sorted list. Everything downstream (groups, empty state) reads
+  // this, so a 2643-title library behaves like a 48-card page.
+  const visible = useMemo(
+    () => filtered.slice(0, page * PAGE_SIZE),
+    [filtered, page],
+  );
+
+  // Any filter/sort/search/group change → back to the first page.
+  // React's "adjust state during render" pattern (not an effect — the
+  // setState-in-effect lint correctly rejects cascading renders).
+  const filterKey = [
+    kind,
+    status,
+    genre,
+    season,
+    year,
+    format,
+    query,
+    sort,
+    conflictsOnly,
+    group,
+  ].join("|");
+  const [lastFilterKey, setLastFilterKey] = useState(filterKey);
+  if (filterKey !== lastFilterKey) {
+    setLastFilterKey(filterKey);
+    setPage(1);
+  }
+
   const groups = useMemo(() => {
-    if (group === "none") return [{ key: "", items: filtered }];
+    if (group === "none") return [{ key: "", items: visible }];
     const map = new Map<string, LibraryEntryJson[]>();
-    for (const e of filtered) {
+    for (const e of visible) {
       let key: string;
       switch (group) {
         case "genre":
@@ -487,7 +524,7 @@ export function LibraryView({
     return [...map.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([key, items]) => ({ key, items }));
-  }, [filtered, group]);
+  }, [visible, group]);
 
   const conflictCount = entries.filter((e) => e.needsDecision).length;
 
@@ -896,6 +933,22 @@ export function LibraryView({
           />
         </div>
       </div>
+
+      {/* ── Incremental window ─────────────────────────────────────── */}
+      {filtered.length > visible.length && (
+        <div className="flex items-center justify-center gap-3 mb-8">
+          <span className="text-xs text-gray-500">
+            Showing {visible.length} of {filtered.length} titles
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((p) => p + 1)}
+            className="text-xs font-semibold bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 px-4 py-2 rounded-lg transition-colors"
+          >
+            Load more
+          </button>
+        </div>
+      )}
 
       {/* ── Entries ─────────────────────────────────────────────────── */}
       {filtered.length === 0 ? (

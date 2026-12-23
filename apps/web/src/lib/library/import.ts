@@ -6,7 +6,13 @@
 // the route echoes which failed and why (operator-safe messages only).
 import type { Platform } from "@otaku-sync/sync-core";
 import { ImportError, type ImportOutcome } from "./importers/types";
-import { LibraryStoreError, ingestItem, loadHierarchyPrefs } from "./store";
+import { prisma } from "@otaku-sync/db";
+import {
+  LibraryStoreError,
+  ingestItem,
+  loadHierarchyPrefs,
+  platformIdsOf,
+} from "./store";
 
 import * as anilist from "./importers/anilist";
 import * as myanimelist from "./importers/myanimelist";
@@ -50,6 +56,25 @@ export async function runImport(
       : IMPORTABLE_PLATFORMS;
 
   const prefs = await loadHierarchyPrefs(userId);
+
+  // One pass over the user's existing rows → O(1) cross-id lookups for
+  // the WHOLE run. Without it every unmatched item re-scanned every row
+  // of its kind over the wire (a 2643-item MAL import took 69 min).
+  const idIndex = new Map<string, string>();
+  try {
+    const rows = await prisma.libraryEntry.findMany({
+      where: { userId },
+      select: { id: true, platformIds: true },
+    });
+    for (const row of rows) {
+      for (const [p, id] of Object.entries(platformIdsOf(row))) {
+        idIndex.set(`${p}:${id}`, row.id);
+      }
+    }
+  } catch (err) {
+    console.warn("[library] id-index build failed (per-item fallback):", err);
+  }
+
   const outcomes: ImportOutcome[] = [];
 
   for (const name of requested) {
@@ -73,7 +98,7 @@ export async function runImport(
       let conflicts = 0;
       for (const item of items) {
         try {
-          const res = await ingestItem(userId, item, prefs);
+          const res = await ingestItem(userId, item, prefs, { idIndex });
           ingested += 1;
           if (res.needsDecision) conflicts += 1;
         } catch (err) {
