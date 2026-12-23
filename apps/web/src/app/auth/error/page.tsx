@@ -16,7 +16,7 @@
 // case 1 diagnoses itself on screen — no log digging. It never exposes
 // env values, URLs, or stack traces.
 import Link from "next/link";
-import { checkAuthTables } from "@/lib/auth-tables";
+import { checkAuthTables, databaseTarget } from "@/lib/auth-tables";
 
 export const dynamic = "force-dynamic"; // live table probe, never cached
 
@@ -85,6 +85,9 @@ export default async function AuthErrorPage({
   // Same probe as /status: distinguishes "tables missing" (fix: push)
   // from "DB down / tables fine" (fix: preflight + logs).
   const tables = await checkAuthTables();
+  // Redacted endpoint (host:port/db/ssl only) for the unreachable box —
+  // lets the user compare this server's target with `prisma db push`.
+  const dbTarget = databaseTarget();
 
   // The static Configuration fix assumes the schema is the problem —
   // wrong when the probe says the CONNECTION is the problem (running
@@ -119,6 +122,11 @@ export default async function AuthErrorPage({
               <p className="text-amber-300">
                 Database unreachable — the fix may be connectivity or{" "}
                 <code className="font-mono">DATABASE_URL</code>, not schema.
+                {dbTarget && (
+                  <span className="block mt-1 font-mono text-xs text-amber-400/70 break-all">
+                    target: {dbTarget}
+                  </span>
+                )}
                 {tables.reason && (
                   <span className="block mt-1 font-mono text-xs text-amber-400/90 break-all">
                     {tables.reason}

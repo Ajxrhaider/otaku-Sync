@@ -39,6 +39,7 @@ pnpm db:generate    # regenerate the Prisma client
 pnpm preflight      # environment/config preflight (--fix auto-repairs)
 pnpm verify         # full local gate: format + preflight + types + lint + test + build
 pnpm smoke          # HTTP smoke test (start `pnpm dev` first)
+pnpm db:doctor      # DB connectivity bisect: DNS → TCP → TLS → verdict
 pnpm format         # prettier --write
 ```
 

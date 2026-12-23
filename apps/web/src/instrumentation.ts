@@ -32,7 +32,14 @@ export async function register(): Promise<void> {
   try {
     // Relative import on purpose: instrumentation must not depend on
     // path-alias resolution working before the app graph is built.
-    const { checkAuthTables } = await import("./lib/auth-tables");
+    const { checkAuthTables, databaseTarget } =
+      await import("./lib/auth-tables");
+
+    // Redacted endpoint the pool actually points at — printed with every
+    // failure so "server vs prisma db push connect differently" is
+    // visible without opening .env.local (host:port/db/ssl only).
+    const target = databaseTarget();
+    const targetPart = target ? ` [target: ${target}]` : "";
 
     const probe = checkAuthTables();
     const timeout = new Promise<"timeout">((resolve) =>
@@ -42,14 +49,14 @@ export async function register(): Promise<void> {
 
     if (result === "timeout") {
       console.warn(
-        "[boot] auth-tables probe timed out after 4s — database may be unreachable; check DATABASE_URL in apps/web/.env.local",
+        `[boot] auth-tables probe timed out after 4s — database may be unreachable${targetPart}; check DATABASE_URL in apps/web/.env.local`,
       );
       return;
     }
 
     if (result.unreachable) {
       console.warn(
-        `[boot] database unreachable${result.reason ? ` (${result.reason})` : ""} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
+        `[boot] database unreachable${result.reason ? ` (${result.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
       );
     } else if (!result.ok) {
       console.warn(

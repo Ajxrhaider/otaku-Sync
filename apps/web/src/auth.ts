@@ -112,11 +112,14 @@ function printAuthHint(): void {
   authHintPrinted = true;
   // Dynamic import: only the failure path pays for the probe module.
   void import("@/lib/auth-tables")
-    .then(({ checkAuthTables }) => checkAuthTables())
-    .then((s) => {
+    .then(({ checkAuthTables, databaseTarget }) =>
+      checkAuthTables().then((s) => ({ s, target: databaseTarget() })),
+    )
+    .then(({ s, target }) => {
+      const targetPart = target ? ` [target: ${target}]` : "";
       if (s.unreachable) {
         console.error(
-          `[auth][hint] database unreachable${s.reason ? ` (${s.reason})` : ""} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
+          `[auth][hint] database unreachable${s.reason ? ` (${s.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
         );
       } else if (!s.ok) {
         console.error(

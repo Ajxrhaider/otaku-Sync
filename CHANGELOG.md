@@ -8,6 +8,52 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.34] — 2026-12-18
+
+### Added
+
+- **`pnpm db:doctor` — one-command database connectivity bisect**
+  (`scripts/db-doctor.mjs`, Node built-ins only). Walks the exact
+  ladder a real outage failed on: redacted URL summary (host:port/
+  db/sslmode, never the password) → DNS A/AAAA → TCP → TLS with
+  verification (what pg does with `sslmode=require`) → TLS without
+  verification (splits certificate/CA problems from transport) →
+  TLS forced IPv4 (splits broken-IPv6 `AggregateError` — the classic
+  empty-message error — from real TLS failures). Every failure dumps
+  name/code/message/OpenSSL reason/verifyError/nested errors/stack,
+  and a verdict block maps the pattern to the likely fix (CA store,
+  `--dns-result-order=ipv4first`, port 6543 vs 5432, firewall).
+  Exit code 0/1 — scriptable. Documented in the README commands.
+- **Redacted database target on every failure surface** — new
+  `databaseTarget()` helper (`host:port db=… sslmode=…`, never
+  user/password) renders under the /status Database card (even when
+  up), inside the /auth/error unreachable box, and as a
+  `[target: …]` bracket in the `[boot]` line and `[auth][hint]`.
+  Operators can now see WHICH endpoint the server dials — the
+  shell-env-vs-file / missing-port class of bug is visible without
+  opening `.env.local`. Verified live: target shown, password and
+  AUTH_SECRET never present in the HTML.
+
+### Fixed
+
+- **shortReason v3 — codes and empty-message class names** — a real
+  Neon failure surfaced as an error with `message: ""` (Node TLS
+  quirk), leaving the cause-walker with only Prisma's bare header.
+  The walk now also collects `code` (`ECONNREFUSED`, `ETIMEDOUT`, …)
+  and, for empty-message typed errors, the class name
+  (`AggregateError` — plain `Error` is skipped as noise), so even a
+  fully silent error tree prints something diagnosable. Four new
+  tests (84/84 web total).
+
+### Notes
+
+- User's machine bisect so far: shell env clean, file URL correct
+  (Neon pooler, sslmode=require), app probe outside Next fails the
+  same way, raw Node TLS fails with an EMPTY message while Rust's
+  `prisma db push` connects fine → environment-layer split; `pnpm
+db:doctor` is now the one command that names the layer.
+- Version → A0.0.34.
+
 ## [0.0.33] — 2026-12-18
 
 ### Fixed

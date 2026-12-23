@@ -15,7 +15,7 @@ import { APP_VERSION } from "@/lib/version";
 import { SETUP_STATUS } from "@/lib/setup-status";
 import { probeDatabase } from "@/lib/status-probe";
 import { getEnvDiagnostics } from "@/lib/env-scan";
-import { checkAuthTables } from "@/lib/auth-tables";
+import { checkAuthTables, databaseTarget } from "@/lib/auth-tables";
 import { probeLibraryStorage } from "@/lib/library/store";
 
 export const dynamic = "force-dynamic"; // always probe fresh — never cache
@@ -91,6 +91,8 @@ export default async function StatusPage() {
   // purity lint forbids performance.now() inside components; a status
   // page that 500s during an outage is worse than useless anyway).
   const { database, latencyMs, reason: dbReason } = await probeDatabase();
+  // Redacted endpoint (host:port/db/ssl only) — see lib/auth-tables.
+  const dbTarget = databaseTarget();
   // Missing auth tables turn every sign-in into NextAuth's bare "Server
   // error" — surface the actual cause (and the one-command fix) here,
   // where operators already look. Never throws; unreachable → no banner.
@@ -243,6 +245,13 @@ export default async function StatusPage() {
               {database === "up"
                 ? `Up${latencyMs !== null ? ` · ${latencyMs} ms` : ""}`
                 : "Down"}
+            </p>
+            {/* Which endpoint THIS server actually dials — host:port, db
+                and sslmode only (never user/password). Shown even when up
+                so operators can confirm the server and `prisma db push`
+                target the same place; wraps safely on narrow screens. */}
+            <p className="text-xs text-gray-500 mt-1 font-mono break-all">
+              {dbTarget ?? "DATABASE_URL not set"}
             </p>
           </div>
         </section>

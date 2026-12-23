@@ -5,6 +5,7 @@
     "build": "turbo run build --env-mode=loose",
     "db:generate": "turbo run db:generate --env-mode=loose",
     "db:push": "pnpm --filter @otaku-sync/db push",
+    "db:doctor": "node scripts/db-doctor.mjs",
     "dev": "turbo run dev --filter=web --filter=docs --env-mode=loose",
     "dev:ext": "turbo run dev --filter=extension --env-mode=loose",
     "dev:all": "turbo run dev --env-mode=loose",
