@@ -223,6 +223,13 @@ const nextConfig: NextConfig = {
   // Don't advertise the framework in the X-Powered-By header (minor
   // fingerprinting surface — off by default in production hardening).
   poweredByHeader: false,
+  // Self-hosted deploys (cPanel + Passenger, deploy/passenger.cjs):
+  // `next build` additionally emits a self-contained server under
+  // .next/standalone/ — pruned node_modules, workspace packages
+  // bundled, static assets copied — which the adapter starts with one
+  // `require`. `next dev` / `next start` are unaffected (the flag only
+  // adds build output).
+  output: "standalone",
   // Explicit Turborepo-aware root: without it Next infers the workspace root
   // from the app directory and can fail to resolve `next/package.json` (seen
   // as "Next.js inferred your workspace root, but it may not be correct").
