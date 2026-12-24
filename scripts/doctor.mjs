@@ -27,6 +27,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from "n
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lookup } from "node:dns/promises";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const skipEnv = process.argv.includes("--ci");
@@ -211,7 +212,29 @@ if (!skipEnv) {
     // proves nothing about tables — ask the database itself. The checker
     // resolves the URL with the same chain as prisma.config.ts and prints
     // one JSON line; values never leave it.
+    //
+    // DNS preflight first: when the resolver cannot translate the host
+    // (getaddrinfo EAI_AGAIN — a live failure mode on flaky networks)
+    // the table probe below would just time out and LOOK like missing
+    // tables. Resolve the host ourselves and say what's actually wrong.
     if (env.DATABASE_URL) {
+    let dnsProblem = null;
+    try {
+      const dbHost = new URL(env.DATABASE_URL).hostname;
+      try {
+        await lookup(dbHost);
+      } catch (dnsErr) {
+        const code = dnsErr?.code || "";
+        if (code === "EAI_AGAIN" || code === "ENOTFOUND") {
+          dnsProblem = `DNS cannot resolve the database host ${dbHost} (${code}) — resolver problem, not credentials: restart the router or set DNS to 1.1.1.1 / 8.8.8.8, then re-run pnpm preflight.`;
+        }
+      }
+    } catch {
+      // Unparseable URL — the table probe below reports it better.
+    }
+    if (dnsProblem) {
+      warnings.push(dnsProblem);
+    } else {
       const probe = spawnSync(
         "node",
         [path.join(root, "packages/db/scripts/check-auth-tables.mjs")],
@@ -244,6 +267,7 @@ if (!skipEnv) {
         warnings.push(
           "Could not verify auth tables (checker produced no output).",
         );
+      }
       }
     }
 
