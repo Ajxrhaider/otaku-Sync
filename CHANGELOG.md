@@ -8,6 +8,23 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.48] — 2026-12-18
+
+### Fixed
+
+- **Stale-schema failures now say so (seen live).** An import run
+  against an unmigrated database — with a dev server that had
+  hot-reloaded the new `isAdult` code but never re-run `prisma
+generate` — aborted with "Library storage is not available yet",
+  pointing at the wrong problem. Every store failure is now classified
+  (`lib/library/schema-errors.ts`): client/DB schema disagreement
+  (P2022, `Unknown argument`, column-missing messages) reports
+  **"Library schema is out of date — run `pnpm db:push`, then restart
+  `pnpm dev`"** through import outcomes, the library's degraded
+  banner, and stats; genuine outages keep the old message. Unit-tested
+  so a real outage is never misdiagnosed as a schema problem.
+- Version → A0.0.48.
+
 ## [0.0.47] — 2026-12-18
 
 ### Added
