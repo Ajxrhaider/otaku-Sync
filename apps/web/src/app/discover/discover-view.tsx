@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CatalogItem } from "@/lib/catalog/anilist";
+import { onCoverError } from "@/lib/cover-placeholder";
 
 const KIND_LABEL: Record<string, string> = {
   anime: "Anime",
@@ -192,6 +193,7 @@ export function DiscoverView() {
                       src={item.coverUrl}
                       alt=""
                       loading="lazy"
+                      onError={onCoverError}
                       className="absolute inset-0 w-full h-full object-cover"
                     />
                   ) : (

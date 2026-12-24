@@ -13,6 +13,12 @@ import {
   loadHierarchyPrefs,
   platformIdsOf,
 } from "./store";
+import {
+  finishImportProgress,
+  patchImportProgress,
+  patchPlatformProgress,
+  startImportProgress,
+} from "./progress";
 
 import * as anilist from "./importers/anilist";
 import * as myanimelist from "./importers/myanimelist";
@@ -77,6 +83,12 @@ export async function runImport(
 
   const outcomes: ImportOutcome[] = [];
 
+  // Live counters for the library page's progress bar (in-memory; the
+  // route polls GET /api/library/import/progress while this POST runs).
+  startImportProgress(userId);
+  let itemsTotal = 0;
+  let itemsDone = 0;
+
   for (const name of requested) {
     const importer = IMPORTERS[name as Platform];
     if (!importer) {
@@ -90,22 +102,41 @@ export async function runImport(
       continue;
     }
 
+    patchImportProgress(userId, {
+      phase: "fetching",
+      currentPlatform: name,
+    });
+    patchPlatformProgress(userId, name, {});
     try {
       const items = (await importer.fetchLibrary(userId)) as Parameters<
         typeof ingestItem
       >[1][];
+      itemsTotal += items.length;
+      patchPlatformProgress(userId, name, { fetched: items.length });
+      patchImportProgress(userId, { phase: "ingesting", itemsTotal });
       let ingested = 0;
       let conflicts = 0;
       for (const item of items) {
         try {
           const res = await ingestItem(userId, item, prefs, { idIndex });
           ingested += 1;
+          itemsDone += 1;
           if (res.needsDecision) conflicts += 1;
+          if (ingested % 10 === 0) {
+            patchImportProgress(userId, { itemsDone });
+            patchPlatformProgress(userId, name, { ingested, conflicts });
+          }
         } catch (err) {
           if (err instanceof LibraryStoreError) throw err; // storage is down
           console.warn(`[library] ingest failed for ${name}:`, err);
         }
       }
+      patchImportProgress(userId, { itemsDone });
+      patchPlatformProgress(userId, name, {
+        done: true,
+        ingested,
+        conflicts,
+      });
       outcomes.push({
         platform: name as Platform,
         fetched: items.length,
@@ -118,6 +149,13 @@ export async function runImport(
         fetched: 0,
         ingested: 0,
         conflicts: 0,
+        error:
+          err instanceof ImportError
+            ? err.message
+            : `Import failed for ${name}`,
+      });
+      patchPlatformProgress(userId, name, {
+        done: true,
         error:
           err instanceof ImportError
             ? err.message
@@ -138,5 +176,6 @@ export async function runImport(
       }
     }
   }
+  finishImportProgress(userId);
   return outcomes;
 }
