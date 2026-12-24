@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getAccessToken } from "@/lib/trackers";
 import { rateLimit } from "@/lib/rate-limit";
+import { isNetworkError, probeFailure } from "@/lib/probe-failure";
 
 // Same allowlist as DELETE /api/credentials — only wired flows exist.
 const ALLOWED_PLATFORMS = new Set([
@@ -97,10 +98,12 @@ export async function POST(request: NextRequest) {
       try {
         const identity = await fetchMangaupdatesSelf(token);
         return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
+      } catch (err) {
+        // Network blips must not masquerade as a dead session.
+        const f = probeFailure("mangaupdates", { err, noun: "session" });
         return NextResponse.json(
-          { ok: false, error: "MangaUpdates rejected the stored session." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
     }
@@ -124,10 +127,11 @@ export async function POST(request: NextRequest) {
       try {
         const identity = await fetchMangabakaSelf(freshToken);
         return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
+      } catch (err) {
+        const f = probeFailure("mangabaka", { err });
         return NextResponse.json(
-          { ok: false, error: "MangaBaka rejected the stored token." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
     }
@@ -150,10 +154,11 @@ export async function POST(request: NextRequest) {
       try {
         const identity = await fetchShikimoriSelf(freshToken);
         return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
+      } catch (err) {
+        const f = probeFailure("shikimori", { err });
         return NextResponse.json(
-          { ok: false, error: "Shikimori rejected the stored token." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
     }
@@ -165,10 +170,11 @@ export async function POST(request: NextRequest) {
       try {
         const identity = await fetchSimklSelf(token);
         return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
+      } catch (err) {
+        const f = probeFailure("simkl", { err });
         return NextResponse.json(
-          { ok: false, error: "Simkl rejected the stored token." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
     }
@@ -180,10 +186,11 @@ export async function POST(request: NextRequest) {
       try {
         const identity = await fetchKitsuSelf(token);
         return NextResponse.json({ ok: true, username: identity.name });
-      } catch {
+      } catch (err) {
+        const f = probeFailure("kitsu", { err });
         return NextResponse.json(
-          { ok: false, error: "Kitsu rejected the stored token." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
     }
@@ -201,8 +208,17 @@ export async function POST(request: NextRequest) {
       });
       const data = await res.json().catch(() => null);
       const viewer = data?.data?.Viewer;
-      if (!res.ok || !viewer?.name) {
-        // Token revoked/expired or provider error — generic message only.
+      if (!res.ok) {
+        // 401/400 = honest rejection; 429/5xx = provider issue, NOT a
+        // verdict on the token (probeFailure keeps them apart).
+        const f = probeFailure("anilist", { status: res.status });
+        return NextResponse.json(
+          { ok: false, error: f.error },
+          { status: f.status },
+        );
+      }
+      if (!viewer?.name) {
+        // 200 without a Viewer = GraphQL-level token rejection.
         return NextResponse.json(
           { ok: false, error: "AniList rejected the stored token." },
           { status: 502 },
@@ -231,9 +247,12 @@ export async function POST(request: NextRequest) {
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
       if (!res.ok) {
+        // 401/400 = genuinely refused after rotation (Disconnect →
+        // Connect); 429/5xx = MAL unhealthy, token NOT judged.
+        const f = probeFailure("myanimelist", { status: res.status });
         return NextResponse.json(
-          { ok: false, error: "MyAnimeList rejected the stored token." },
-          { status: 502 },
+          { ok: false, error: f.error },
+          { status: f.status },
         );
       }
       const me = await res.json().catch(() => null);
@@ -254,6 +273,18 @@ export async function POST(request: NextRequest) {
       `[credentials/test] unexpected failure (req ${request.headers.get("x-request-id") ?? "?"}):`,
       error,
     );
+    if (isNetworkError(error)) {
+      // DNS blips / provider unreachable — a 500 here looks like an app
+      // bug and "rejected" would be a lie; say what actually happened.
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Network problem while testing (provider or database unreachable) — nothing was judged about your token. Check connectivity and retry.",
+        },
+        { status: 502 },
+      );
+    }
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 },

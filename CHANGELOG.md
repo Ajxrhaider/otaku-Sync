@@ -8,6 +8,32 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.41] — 2026-12-18
+
+### Fixed
+
+- **Test-connection tells the truth during outages.** A live DNS blip
+  (`getaddrinfo EAI_AGAIN`) produced “MyAnimeList rejected the stored
+  token.” and every other branch said “rejected” for _any_ failure.
+  New `lib/probe-failure.ts` (pure, +4 tests) splits the outcomes:
+  400/401/403 → honest rejection (Disconnect → Connect); 429 →
+  “rate-limiting — not judged”; 5xx → “provider issues — not a token
+  problem”; thrown network/timeout errors → “unreachable — not
+  judged”. All seven branches + the outer catch use it.
+- **DNS outages stop stacking into 25–36 s pages.** The pg pool now
+  sets `connect_timeout=3` (string-appended to DATABASE_URL), so each
+  failed attempt during a resolver outage is bounded instead of
+  waiting on the OS timer across sequential auth/library reads.
+- **Boot probe retries once** (1 s later) before declaring the
+  database unreachable — transient `EAI_AGAIN` at dev startup heals
+  itself and no longer prints a false alarm.
+- **DNS-specific guidance** in the auth/boot hints and a new
+  **doctor DNS preflight**: `pnpm preflight` now resolves the database
+  host first and, on `EAI_AGAIN`/`ENOTFOUND`, says “resolver problem —
+  restart the router or set DNS to 1.1.1.1 / 8.8.8.8”, instead of
+  timing out into a misleading “tables missing” investigation.
+- Version → A0.0.41.
+
 ## [0.0.40] — 2026-12-18
 
 ### Fixed

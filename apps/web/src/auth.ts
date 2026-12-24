@@ -118,8 +118,12 @@ function printAuthHint(): void {
     .then(({ s, target }) => {
       const targetPart = target ? ` [target: ${target}]` : "";
       if (s.unreachable) {
+        const dnsHint =
+          s.reason && /EAI_AGAIN|ENOTFOUND|getaddrinfo/.test(s.reason)
+            ? " — DNS could not resolve the host (resolver problem: restart the router or set DNS to 1.1.1.1 / 8.8.8.8), not a password issue"
+            : "";
         console.error(
-          `[auth][hint] database unreachable${s.reason ? ` (${s.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
+          `[auth][hint] database unreachable${s.reason ? ` (${s.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)${dnsHint}`,
         );
       } else if (!s.ok) {
         console.error(

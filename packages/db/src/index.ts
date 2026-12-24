@@ -11,8 +11,19 @@ import { PrismaPg } from "@prisma/adapter-pg";
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
 
 // Safe fallback for Next.js build evaluation
-const databaseUrl =
+const rawDatabaseUrl =
   process.env.DATABASE_URL || "postgresql://mock:mock@localhost:5432/mock";
+
+// Bound every connection attempt (seconds). Default node-postgres waits
+// on the OS timer, so a DNS outage (getaddrinfo EAI_AGAIN) stacked
+// sequential auth/library reads into 25-36 s pages. String-append — a
+// URL round-trip would re-encode passwords.
+const databaseUrl = (() => {
+  if (rawDatabaseUrl.includes("connect_timeout=")) return rawDatabaseUrl;
+  return rawDatabaseUrl.includes("?")
+    ? `${rawDatabaseUrl}&connect_timeout=3`
+    : `${rawDatabaseUrl}?connect_timeout=3`;
+})();
 
 // Initialize the Postgres connection pool
 const pool = new Pool({ connectionString: databaseUrl });

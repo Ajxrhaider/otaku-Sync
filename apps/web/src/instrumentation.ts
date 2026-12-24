@@ -41,22 +41,39 @@ export async function register(): Promise<void> {
     const target = databaseTarget();
     const targetPart = target ? ` [target: ${target}]` : "";
 
-    const probe = checkAuthTables();
-    const timeout = new Promise<"timeout">((resolve) =>
-      setTimeout(() => resolve("timeout"), 4_000),
-    );
-    const result = await Promise.race([probe, timeout]);
+    const runProbeOnce = () =>
+      Promise.race([
+        checkAuthTables(),
+        new Promise<"timeout">((resolve) =>
+          setTimeout(() => resolve("timeout"), 4_000),
+        ),
+      ]);
+
+    // Transient resolver failures (getaddrinfo EAI_AGAIN — seen at boot
+    // while the machine's DNS is still settling) heal within a second;
+    // retry ONCE before declaring the database unreachable.
+    let result = await runProbeOnce();
+    const flaky =
+      result === "timeout" || (result as { unreachable?: boolean }).unreachable;
+    if (flaky) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      result = await runProbeOnce();
+    }
 
     if (result === "timeout") {
       console.warn(
-        `[boot] auth-tables probe timed out after 4s — database may be unreachable${targetPart}; check DATABASE_URL in apps/web/.env.local`,
+        `[boot] auth-tables probe timed out twice (4s each) — database may be unreachable${targetPart}; check DATABASE_URL in apps/web/.env.local`,
       );
       return;
     }
 
     if (result.unreachable) {
+      const dnsHint =
+        result.reason && /EAI_AGAIN|ENOTFOUND|getaddrinfo/.test(result.reason)
+          ? " — DNS could not resolve the host (resolver problem: restart the router or set DNS to 1.1.1.1 / 8.8.8.8), not a password issue"
+          : "";
       console.warn(
-        `[boot] database unreachable${result.reason ? ` (${result.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)`,
+        `[boot] database unreachable${result.reason ? ` (${result.reason})` : ""}${targetPart} — check DATABASE_URL in apps/web/.env.local (host reachable? password? sslmode)${dnsHint}`,
       );
     } else if (!result.ok) {
       console.warn(
