@@ -4,7 +4,7 @@
 // Body: { platform: "anilist" | "myanimelist" | "kitsu" | "simkl" | "shikimori" | "mangabaka" | "mangaupdates" }.
 //
 // Verifies the STORED access token by asking the provider who it belongs
-// to (AniList GraphQL `Viewer`, MAL `/users/me` — rotates the token
+// to (AniList GraphQL `Viewer`, MAL `/users/@me` — rotates the token
 // through lib/mal-refresh.ts first, because MAL access tokens expire and
 // a raw probe lies about healthy links, Kitsu `users?filter[self]`,
 // Simkl `users/settings`, Shikimori `/api/users/whoami` — rotates the
@@ -242,7 +242,10 @@ export async function POST(request: NextRequest) {
           { status: 404 },
         );
       }
-      const res = await fetch("https://api.myanimelist.net/v2/users/me", {
+      // MAL v2 has NO /users/me — the current-user path is /users/@me
+      // (same URL the connect callback and the importer use). /users/me
+      // answers 404, which the UI reported as "token not judged".
+      const res = await fetch("https://api.myanimelist.net/v2/users/@me", {
         headers: { Authorization: `Bearer ${freshToken}` },
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });

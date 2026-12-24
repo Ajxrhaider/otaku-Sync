@@ -52,3 +52,28 @@ test("probeFailure: network errors say unreachable, not rejected", () => {
   assert.match(weird.error, /failed unexpectedly/);
   assert.doesNotMatch(weird.error, /rejected/);
 });
+
+test("HTTP 404 falls back to the honest not-judged message", () => {
+  const f = probeFailure("myanimelist", { status: 404 });
+  assert.match(f.error, /MyAnimeList probe failed \(HTTP 404\)/);
+  assert.match(f.error, /was not judged/);
+  assert.doesNotMatch(f.error, /rejected/);
+  assert.equal(f.status, 502);
+});
+
+test("MAL test probe uses the documented /users/@me path", async () => {
+  // Regression: /users/me does not exist on MAL v2 and answered 404,
+  // so the Test button reported "token not judged" for healthy links.
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(
+    new URL("../app/api/credentials/test/route.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /api\.myanimelist\.net\/v2\/users\/@me/);
+  // No fetch may target the nonexistent /users/me path (comments may
+  // mention it, so anchor on the fetch call itself).
+  assert.doesNotMatch(
+    src,
+    /fetch\("https:\/\/api\.myanimelist\.net\/v2\/users\/me"/,
+  );
+});
