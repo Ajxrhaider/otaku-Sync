@@ -167,14 +167,18 @@ export async function runImport(
         error:
           err instanceof ImportError
             ? err.message
-            : `Import failed for ${name}`,
+            : err instanceof LibraryStoreError
+              ? err.message // stale-schema hint vs "storage not available"
+              : `Import failed for ${name}`,
       });
       patchPlatformProgress(userId, name, {
         done: true,
         error:
           err instanceof ImportError
             ? err.message
-            : `Import failed for ${name}`,
+            : err instanceof LibraryStoreError
+              ? err.message // stale-schema hint vs "storage not available"
+              : `Import failed for ${name}`,
       });
       if (err instanceof LibraryStoreError) {
         // Storage down: stop early, mark remaining platforms skipped.

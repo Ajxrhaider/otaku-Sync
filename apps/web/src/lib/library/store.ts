@@ -23,12 +23,22 @@ import { matchKeyFor, normalizeTitle } from "./match";
 import { canonicalFrom, mergeSnapshot, type CanonicalRecord } from "./merge";
 import type { ImportedItem } from "./importers/types";
 import { findLibraryMappingId } from "@/lib/mapping-resolver";
+import { isStaleSchemaError, STALE_SCHEMA_HINT } from "./schema-errors";
 
 export class LibraryStoreError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "LibraryStoreError";
   }
+}
+
+/** Wrap a caught Prisma failure with the right operator guidance. */
+function storeError(err: unknown): LibraryStoreError {
+  return new LibraryStoreError(
+    isStaleSchemaError(err)
+      ? STALE_SCHEMA_HINT
+      : "Library storage is not available yet",
+  );
 }
 
 /** Hierarchy prefs for one user, loaded once per request/import batch. */
@@ -169,7 +179,7 @@ export async function libraryStats(userId: string): Promise<{
     };
   } catch (err) {
     console.warn("[library] stats failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
@@ -182,7 +192,7 @@ export async function getLibrary(userId: string) {
     });
   } catch (err) {
     console.warn("[library] read failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
@@ -214,7 +224,7 @@ async function findEntryFor(
     }
   } catch (err) {
     console.warn("[library] match-key lookup failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 
   // Run-scoped index (import path): O(1) lookups, and a miss is
@@ -366,7 +376,7 @@ export async function ingestItem(
     }
   } catch (err) {
     console.warn("[library] match failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 
   // Adult flag only ever flips ON — a provider saying false must not
@@ -454,7 +464,7 @@ export async function ingestItem(
       };
     } catch (err) {
       console.warn("[library] create failed:", err);
-      throw new LibraryStoreError("Library storage is not available yet");
+      throw storeError(err);
     }
   }
 
@@ -496,7 +506,7 @@ export async function ingestItem(
     });
   } catch (err) {
     console.warn("[library] state upsert failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 
   const hierarchy = effectiveHierarchy(kind, prefs, row.customHierarchy ?? []);
@@ -538,7 +548,7 @@ export async function ingestItem(
     });
   } catch (err) {
     console.warn("[library] entry update failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 
   return {
@@ -644,7 +654,7 @@ export async function applyUserChoice(
     return updated;
   } catch (err) {
     console.warn("[library] resolve failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
@@ -687,7 +697,7 @@ export async function applyManualEdit(
     });
   } catch (err) {
     console.warn("[library] manual edit failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
@@ -706,7 +716,7 @@ export async function removeEntry(
     return count > 0;
   } catch (err) {
     console.warn("[library] remove failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
@@ -746,7 +756,7 @@ export async function saveHierarchyPrefs(
     });
   } catch (err) {
     console.warn("[library] hierarchy save failed:", err);
-    throw new LibraryStoreError("Library storage is not available yet");
+    throw storeError(err);
   }
 }
 
