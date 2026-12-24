@@ -67,6 +67,7 @@ interface MediaListItem {
     seasonYear: number | null;
     genres: string[] | null;
     averageScore: number | null;
+    isAdult?: boolean;
     title: {
       romaji: string | null;
       english: string | null;
@@ -107,6 +108,7 @@ query ($page: Int, $userName: String, $type: MediaType) {
         seasonYear
         genres
         averageScore
+        isAdult
         title { romaji english native }
         coverImage { large }
       }
@@ -133,6 +135,7 @@ export function normalizeMediaListItem(item: MediaListItem): ImportedItem {
     chapter: kind === "manga" ? (item.progress ?? null) : null,
     volume: kind === "manga" ? (item.progressVolumes ?? null) : null,
     score: item.score != null ? item.score / 10 : null,
+    isAdult: media.isAdult ?? false,
     progressAt: item.updatedAt
       ? new Date(item.updatedAt * 1000).toISOString()
       : null,

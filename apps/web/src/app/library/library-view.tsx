@@ -10,6 +10,14 @@
 // /api/library routes and revalidates with router.refresh().
 import { useMemo, useRef, useState } from "react";
 import { onCoverError } from "@/lib/cover-placeholder";
+import { FilterSelect } from "./filter-select";
+import {
+  EMPTY_FILTERS,
+  entryMatches,
+  type CatFilter,
+  type CategoryFilters,
+  type CategoryKey,
+} from "@/lib/library/filter-match";
 import type { ImportProgress } from "@/lib/library/progress";
 import { useRouter } from "next/navigation";
 import { stepProgress } from "@/lib/library/progress";
@@ -51,6 +59,7 @@ export interface LibraryEntryJson {
   totalChapters: number | null;
   totalVolumes: number | null;
   coverUrl: string | null;
+  isAdult: boolean;
   platformIds: Record<string, string>;
   states: PlatformStateJson[];
   updatedAt: string;
@@ -347,12 +356,9 @@ export function LibraryView({
   degraded,
 }: Props) {
   const router = useRouter();
-  const [kind, setKind] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [genre, setGenre] = useState("all");
-  const [season, setSeason] = useState("all");
-  const [year, setYear] = useState("all");
-  const [format, setFormat] = useState("all");
+  const [cat, setCat] = useState<CategoryFilters>(EMPTY_FILTERS());
+  const setCatPart = (key: CategoryKey, patch: Partial<CatFilter>) =>
+    setCat((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("updated");
   const [group, setGroup] = useState("none");
@@ -380,6 +386,7 @@ export function LibraryView({
     episode: "",
     chapter: "",
     volume: "",
+    score: "",
   });
   const [editBusy, setEditBusy] = useState(false);
   // Quick card controls (status select, ± progress stepper): one save
@@ -420,24 +427,9 @@ export function LibraryView({
   }, [entries]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const out = entries.filter((e) => {
-      if (kind !== "all" && e.kind !== kind) return false;
-      if (status !== "all" && e.status !== status) return false;
-      if (genre !== "all" && !e.genres.includes(genre)) return false;
-      if (season !== "all" && e.season !== season) return false;
-      if (year !== "all" && String(e.year) !== year) return false;
-      if (format !== "all" && e.format !== format) return false;
-      if (conflictsOnly && !e.needsDecision) return false;
-      if (q) {
-        const hay = [e.title, e.titleEnglish, e.titleRomaji, e.titleJapanese]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const out = entries.filter((e) =>
+      entryMatches(e, cat, query, conflictsOnly, e.needsDecision),
+    );
 
     const progressOf = (e: LibraryEntryJson) =>
       e.kind === "manga" ? (e.chapter ?? -1) : (e.episode ?? -1);
@@ -456,18 +448,7 @@ export function LibraryView({
       }
     });
     return out;
-  }, [
-    entries,
-    kind,
-    status,
-    genre,
-    season,
-    year,
-    format,
-    query,
-    sort,
-    conflictsOnly,
-  ]);
+  }, [entries, cat, query, sort, conflictsOnly]);
 
   // The window the DOM renders: first `page * PAGE_SIZE` of the filtered
   // and sorted list. Everything downstream (groups, empty state) reads
@@ -481,15 +462,10 @@ export function LibraryView({
   // React's "adjust state during render" pattern (not an effect — the
   // setState-in-effect lint correctly rejects cascading renders).
   const filterKey = [
-    kind,
-    status,
-    genre,
-    season,
-    year,
-    format,
+    JSON.stringify(cat),
     query,
     sort,
-    conflictsOnly,
+    conflictsOnly ? "1" : "0",
     group,
   ].join("|");
   const [lastFilterKey, setLastFilterKey] = useState(filterKey);
@@ -543,6 +519,7 @@ export function LibraryView({
       episode: e.episode != null ? String(e.episode) : "",
       chapter: e.chapter != null ? String(e.chapter) : "",
       volume: e.volume != null ? String(e.volume) : "",
+      score: e.score != null ? String(e.score) : "",
     });
     setNotice(null);
   }
@@ -560,6 +537,8 @@ export function LibraryView({
       if (ch !== undefined) set.chapter = ch;
       if (vol !== undefined) set.volume = vol;
     }
+    const sc = num(editSet.score);
+    if (sc !== undefined) set.score = sc;
     setEditBusy(true);
     try {
       const res = await fetch("/api/library/update", {
@@ -904,70 +883,89 @@ export function LibraryView({
               className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-600"
             />
           </label>
-          <ToolbarSelect
+          <FilterSelect
             label="Kind"
-            value={kind}
-            onChange={setKind}
             options={[
-              { value: "all", label: "Anime + Manga" },
               { value: "anime", label: "Anime" },
               { value: "manga", label: "Manga" },
             ]}
+            sel={cat.kind.sel}
+            excl={cat.kind.excl}
+            onChange={(sel) => setCatPart("kind", { sel })}
+            onToggleExclude={() => setCatPart("kind", { excl: !cat.kind.excl })}
           />
-          <ToolbarSelect
+          <FilterSelect
             label="Status"
-            value={status}
-            onChange={setStatus}
             options={[
-              { value: "all", label: "Any status" },
               { value: "planned", label: "Planned" },
               { value: "watching", label: "Watching / Reading" },
               { value: "completed", label: "Completed" },
               { value: "paused", label: "On hold" },
               { value: "dropped", label: "Dropped" },
             ]}
+            sel={cat.status.sel}
+            excl={cat.status.excl}
+            onChange={(sel) => setCatPart("status", { sel })}
+            onToggleExclude={() =>
+              setCatPart("status", { excl: !cat.status.excl })
+            }
           />
-          <ToolbarSelect
+          <FilterSelect
             label="Genre"
-            value={genre}
-            onChange={setGenre}
-            options={[
-              { value: "all", label: "Any genre" },
-              ...facets.genres.map((g) => ({ value: g, label: g })),
-            ]}
+            options={facets.genres.map((g) => ({ value: g, label: g }))}
+            sel={cat.genre.sel}
+            excl={cat.genre.excl}
+            onChange={(sel) => setCatPart("genre", { sel })}
+            onToggleExclude={() =>
+              setCatPart("genre", { excl: !cat.genre.excl })
+            }
           />
-          <ToolbarSelect
+          <FilterSelect
             label="Season"
-            value={season}
-            onChange={setSeason}
-            options={[
-              { value: "all", label: "Any season" },
-              ...facets.seasons.map((s) => ({
-                value: s,
-                label: `${SEASON_LABELS[s] ?? s}`,
-              })),
-            ]}
+            options={facets.seasons.map((v) => ({
+              value: v,
+              label: SEASON_LABELS[v] ?? v,
+            }))}
+            sel={cat.season.sel}
+            excl={cat.season.excl}
+            onChange={(sel) => setCatPart("season", { sel })}
+            onToggleExclude={() =>
+              setCatPart("season", { excl: !cat.season.excl })
+            }
           />
-          <ToolbarSelect
+          <FilterSelect
             label="Year"
-            value={year}
-            onChange={setYear}
-            options={[
-              { value: "all", label: "Any year" },
-              ...facets.years.map((y) => ({
-                value: String(y),
-                label: String(y),
-              })),
-            ]}
+            options={facets.years.map((y) => ({
+              value: String(y),
+              label: String(y),
+            }))}
+            sel={cat.year.sel}
+            excl={cat.year.excl}
+            onChange={(sel) => setCatPart("year", { sel })}
+            onToggleExclude={() => setCatPart("year", { excl: !cat.year.excl })}
           />
-          <ToolbarSelect
+          <FilterSelect
             label="Format"
-            value={format}
-            onChange={setFormat}
+            options={facets.formats.map((f) => ({ value: f, label: f }))}
+            sel={cat.format.sel}
+            excl={cat.format.excl}
+            onChange={(sel) => setCatPart("format", { sel })}
+            onToggleExclude={() =>
+              setCatPart("format", { excl: !cat.format.excl })
+            }
+          />
+          <FilterSelect
+            label="Content"
             options={[
-              { value: "all", label: "Any format" },
-              ...facets.formats.map((f) => ({ value: f, label: f })),
+              { value: "sfw", label: "SFW only" },
+              { value: "adult", label: "18+ only" },
             ]}
+            sel={cat.content.sel}
+            excl={cat.content.excl}
+            onChange={(sel) => setCatPart("content", { sel })}
+            onToggleExclude={() =>
+              setCatPart("content", { excl: !cat.content.excl })
+            }
           />
           <ToolbarSelect
             label="Sort by"
@@ -1351,6 +1349,25 @@ export function LibraryView({
                             </label>
                           </>
                         )}
+                        <label className="flex flex-col gap-1 text-xs text-gray-400">
+                          Score (0-10)
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.5}
+                            inputMode="decimal"
+                            value={editSet.score}
+                            placeholder="—"
+                            onChange={(ev) =>
+                              setEditSet((p) => ({
+                                ...p,
+                                score: ev.target.value,
+                              }))
+                            }
+                            className="bg-gray-950 border border-gray-800 text-gray-200 text-sm rounded-lg px-3 py-2"
+                          />
+                        </label>
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2">
                         <button

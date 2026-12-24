@@ -28,6 +28,8 @@ export interface ImportedItem {
   score?: number | null;
   /** Provider's per-item updated_at (null when it has none — e.g. old MAL). */
   progressAt?: string | null;
+  /** Adult/NSFW title (AniList isAdult, MAL nsfw); default false. */
+  isAdult?: boolean;
 
   // Metadata for the library's grouping/filtering/sorting
   genres?: string[];
