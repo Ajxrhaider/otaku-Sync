@@ -12,7 +12,8 @@
 // itself: in-memory per instance — see lib/sync-queue.ts.
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { FlushProgress } from "@/lib/flush-progress";
 import {
   PLATFORMS,
   type Platform,
@@ -27,6 +28,11 @@ export function QueuePlayground({
   const [resolved, setResolved] = useState<ResolvedProgress[]>(initialResolved);
   const [status, setStatus] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Live flush counters — polled while the flush POST is in flight. */
+  const [flushProgress, setFlushProgress] = useState<FlushProgress | null>(
+    null,
+  );
+  const flushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Form state — defaults create a realistic first mutation.
   const [platform, setPlatform] = useState<Platform>("anilist");
@@ -212,6 +218,20 @@ export function QueuePlayground({
             if (submitting) return;
             setSubmitting(true);
             setStatus(null);
+            setFlushProgress(null);
+            // Poll live counters while the POST drains the queue — the
+            // bar shows per-title progress instead of a dead button.
+            if (flushTimer.current) clearInterval(flushTimer.current);
+            flushTimer.current = setInterval(() => {
+              void fetch("/api/sync/queue/progress")
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data: { progress?: FlushProgress } | null) => {
+                  if (data?.progress) setFlushProgress(data.progress);
+                })
+                .catch(() => {
+                  /* best-effort — the POST result is authoritative */
+                });
+            }, 500);
             try {
               const res = await fetch("/api/sync/queue/flush", {
                 method: "POST",
@@ -240,6 +260,11 @@ export function QueuePlayground({
               setStatus("Network error — queue not flushed.");
               console.error("[QueuePlayground] flush failed:", err);
             } finally {
+              if (flushTimer.current) {
+                clearInterval(flushTimer.current);
+                flushTimer.current = null;
+              }
+              setFlushProgress(null);
               setSubmitting(false);
             }
           }}
@@ -248,6 +273,43 @@ export function QueuePlayground({
           Flush to platforms
         </button>
       </div>
+
+      {/* ── Sync progress ──────────────────────────────────────────── */}
+      {submitting && flushProgress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-3 bg-gray-900 border border-gray-800 rounded-xl p-3"
+        >
+          {(() => {
+            const p = flushProgress;
+            const pct =
+              p.total > 0
+                ? Math.min(99, Math.round((p.done / p.total) * 100))
+                : null;
+            const label =
+              p.phase === "running"
+                ? `Syncing ${p.currentPlatform ?? "platforms"} — ${p.done}/${p.total} title(s)${p.failed > 0 ? ` · ${p.failed} failed` : ""}`
+                : `Synced ${p.ok}/${p.total} title(s)`;
+            return (
+              <>
+                <div className="flex justify-between text-xs text-gray-400 mb-1.5">
+                  <span>{label}</span>
+                  {pct !== null && <span>{pct}%</span>}
+                </div>
+                <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full bg-sky-500 transition-all duration-300 ${
+                      pct === null ? "w-1/3 animate-pulse" : ""
+                    }`}
+                    style={pct !== null ? { width: `${pct}%` } : undefined}
+                  />
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
 
       {status && (
         <p className="text-xs text-gray-400 mb-3" role="status">

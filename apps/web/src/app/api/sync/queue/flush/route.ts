@@ -20,6 +20,11 @@ import {
   removeGroup,
 } from "@/lib/sync-queue";
 import { pushMutation } from "@/lib/sync-push";
+import {
+  finishFlushProgress,
+  patchFlushProgress,
+  startFlushProgress,
+} from "@/lib/flush-progress";
 
 export async function POST(request: NextRequest) {
   try {
@@ -54,6 +59,11 @@ export async function POST(request: NextRequest) {
 
     // One merged mutation per title — never push raw N conflicting edits.
     const plan = flushPlan(listResolved(userId), new Date().toISOString());
+
+    // Live counters for the dashboard's sync bar (in-memory; the page
+    // polls GET /api/sync/queue/progress while this POST runs).
+    startFlushProgress(userId, plan.length);
+
     const outcomes: Array<{
       platform: string;
       externalId: string;
@@ -61,26 +71,39 @@ export async function POST(request: NextRequest) {
       httpStatus: number;
       error?: string;
     }> = [];
-
-    for (const mutation of plan) {
-      const outcome = await pushMutation(userId, mutation);
-      outcomes.push({
-        platform: mutation.platform,
-        externalId: mutation.externalId,
-        ok: outcome.ok,
-        httpStatus: outcome.httpStatus,
-        ...(outcome.ok ? {} : { error: outcome.error }),
-      });
-      // Success → drop every queued mutation for that title; failure →
-      // keep them so the user can retry after fixing the cause.
-      if (outcome.ok) {
-        removeGroup(
-          userId,
-          mutation.platform,
-          mutation.externalId,
-          mutation.kind,
-        );
+    try {
+      let okCount = 0;
+      let failedCount = 0;
+      for (const mutation of plan) {
+        const outcome = await pushMutation(userId, mutation);
+        if (outcome.ok) okCount += 1;
+        else failedCount += 1;
+        outcomes.push({
+          platform: mutation.platform,
+          externalId: mutation.externalId,
+          ok: outcome.ok,
+          httpStatus: outcome.httpStatus,
+          ...(outcome.ok ? {} : { error: outcome.error }),
+        });
+        patchFlushProgress(userId, {
+          done: okCount + failedCount,
+          ok: okCount,
+          failed: failedCount,
+          currentPlatform: mutation.platform,
+        });
+        // Success → drop every queued mutation for that title; failure →
+        // keep them so the user can retry after fixing the cause.
+        if (outcome.ok) {
+          removeGroup(
+            userId,
+            mutation.platform,
+            mutation.externalId,
+            mutation.kind,
+          );
+        }
       }
+    } finally {
+      finishFlushProgress(userId);
     }
 
     const flushed = outcomes.filter((o) => o.ok).length;

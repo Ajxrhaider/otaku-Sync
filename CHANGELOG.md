@@ -8,6 +8,20 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.44] — 2026-12-18
+
+### Added
+
+- **Sync (queue-flush) progress bar.** The offline queue's flush is a
+  serial loop of provider pushes (up to 500 titles) that previously
+  showed only a status line. `flush` now emits per-title counters to
+  an in-memory store (`lib/flush-progress.ts`, +2 tests) and the
+  dashboard polls `GET /api/sync/queue/progress` while its POST runs →
+  determinate bar (“Syncing anilist — 3/17 title(s) · 1 failed”),
+  stale-run fallback, `role="status"`. Per-card Save & sync keeps its
+  inline Saving… state (single fast writes don't need a bar).
+- Version → A0.0.44.
+
 ## [0.0.43] — 2026-12-18
 
 ### Fixed
