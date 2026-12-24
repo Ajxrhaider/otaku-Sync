@@ -174,6 +174,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // exposes the same connect()/query() interface at runtime, so the types are
   // bridged with a cast instead of pulling the `pg` types into this app.
   adapter,
+  // Self-hosted behind a reverse proxy (cPanel Passenger → Apache →
+  // Cloudflare): Auth.js v5 rejects forwarded hosts unless it is told
+  // to trust them (UntrustedHost → sign-in dies at the callback in
+  // production). The proxy chain always sets X-Forwarded-*; the test
+  // and production origins are same-site HTTPS behind Cloudflare, so
+  // trusting the forwarded host is the correct posture here.
+  trustHost: true,
   // Register the Google provider ONLY when BOTH credential halves exist
   // (lib/google-keys.ts — AUTH_GOOGLE_* preferred, GOOGLE_* aliases
   // accepted): an unconfigured provider makes Auth.js throw on

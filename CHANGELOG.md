@@ -8,6 +8,48 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.50] — 2026-12-18
+
+### Added
+
+- **Isolated cPanel test deployment (Git-based, AfeesHost).**
+  - `next.config.ts`: `output: "standalone"` — builds the
+    self-contained server bundle; `next dev`/`next start` unaffected.
+  - `deploy/passenger.cjs`: cPanel/Passenger startup adapter —
+    normalizes `NODE_ENV`/`PORT`/`HOSTNAME` (pins `0.0.0.0` so shell
+    `HOSTNAME` can't break the bind) then requires the standalone
+    server. Missing bundle → actionable MODULE_NOT_FOUND.
+  - `deploy/build.sh` + `deploy/copy-assets.mjs`: pinned-pnpm frozen
+    install → turbo build (db:generate first) → stages `.next/static`
+    - `public` into standalone (Next does not copy them; verified —
+      without this every asset 404s). Heap capped at 1536 MB for the
+      2 GB account limit.
+  - `scripts/smoke-deploy.mjs`: deployment-acceptance smoke —
+    **database up**, auth tables present, security headers + HSTS,
+    release version, auth endpoints, signed-out redirects. GET-only,
+    never mutates; `ALLOW_DEGRADED=1` for pre-database local runs.
+  - `src/auth.ts`: `trustHost: true` — Auth.js v5 behind the
+    Cloudflare→Apache→Passenger proxy chain (else production sign-in
+    dies with UntrustedHost).
+  - **`DEPLOY-TEST.md`**: full ordered guide — verified code facts,
+    env-var inventory (names/purpose/required/server-vs-public only),
+    private secret entry (cPanel env UI or git-ignored
+    `apps/web/.env.production`), isolated Neon **test** branch +
+    `db:push` with host check, cPanel Git + Node-app field values,
+    OAuth callback table for the test domain, update flow, smoke
+    commands, rollback, and a 9-item unknowns checklist to confirm
+    with the host before risky steps. Production domain, Neon data,
+    OAuth registrations and DNS are never touched.
+
+### Verification
+
+- `bash deploy/build.sh` green end-to-end; adapter served locally on
+  PORT 3100/3102: landing200, security headers + prod HSTS, static
+  assets 200, health degraded-without-DB as designed, `AUTH_SECRET`
+  absence correctly fails auth with MissingSecret; `pnpm smoke`
+  24/24 and deploy smoke 14/14 against the standalone server.
+- Version → A0.0.50.
+
 ## [0.0.49] — 2026-12-18
 
 ### Added
