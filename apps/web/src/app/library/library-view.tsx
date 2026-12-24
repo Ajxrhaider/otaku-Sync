@@ -9,6 +9,8 @@
 // outcomes. Server data flows in as props; every mutation POSTs to the
 // /api/library routes and revalidates with router.refresh().
 import { useMemo, useRef, useState } from "react";
+import { onCoverError } from "@/lib/cover-placeholder";
+import type { ImportProgress } from "@/lib/library/progress";
 import { useRouter } from "next/navigation";
 import { stepProgress } from "@/lib/library/progress";
 
@@ -385,6 +387,11 @@ export function LibraryView({
   // a double-click could otherwise fire two fan-outs).
   const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
   const quickInFlight = useRef(false);
+  /** Live import bar state — polled while the import POST is in flight. */
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(
+    null,
+  );
+  const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** Current window into `filtered` — advanced by Load more. */
   const [page, setPage] = useState(1);
 
@@ -655,6 +662,20 @@ export function LibraryView({
   async function runImport() {
     setImporting(true);
     setNotice(null);
+    setImportProgress(null);
+    // Poll live counters while the POST runs — the bar shows per-item
+    // progress instead of a frozen "Importing…" button.
+    if (progressTimer.current) clearInterval(progressTimer.current);
+    progressTimer.current = setInterval(() => {
+      void fetch("/api/library/import/progress")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { progress?: ImportProgress } | null) => {
+          if (data?.progress) setImportProgress(data.progress);
+        })
+        .catch(() => {
+          /* polling is best-effort — the POST result is authoritative */
+        });
+    }, 500);
     try {
       const res = await fetch("/api/library/import", {
         method: "POST",
@@ -675,6 +696,11 @@ export function LibraryView({
     } catch {
       setNotice("Import failed — is the server reachable?");
     } finally {
+      if (progressTimer.current) {
+        clearInterval(progressTimer.current);
+        progressTimer.current = null;
+      }
+      setImportProgress(null);
       setImporting(false);
     }
   }
@@ -739,6 +765,43 @@ export function LibraryView({
           Run <code className="font-mono text-indigo-300">pnpm db:push</code>{" "}
           once (creates the library tables), restart the dev server, and import
           again. Everything else on the site keeps working.
+        </div>
+      )}
+
+      {/* ── Import progress ──────────────────────────────────────────── */}
+      {importing && importProgress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-4 bg-gray-900 border border-gray-800 rounded-xl p-3"
+        >
+          {(() => {
+            const p = importProgress;
+            const pct =
+              p.itemsTotal > 0
+                ? Math.min(99, Math.round((p.itemsDone / p.itemsTotal) * 100))
+                : null;
+            const label =
+              p.phase === "fetching"
+                ? `Fetching ${p.currentPlatform ?? "library"}…`
+                : `Importing ${p.currentPlatform ?? "library"} — ${p.itemsDone}/${p.itemsTotal || "?"} titles`;
+            return (
+              <>
+                <div className="flex justify-between text-xs text-gray-400 mb-1.5">
+                  <span>{label}</span>
+                  {pct !== null && <span>{pct}%</span>}
+                </div>
+                <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full bg-indigo-500 transition-all duration-300 ${
+                      pct === null ? "w-1/3 animate-pulse" : ""
+                    }`}
+                    style={pct !== null ? { width: `${pct}%` } : undefined}
+                  />
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -988,6 +1051,7 @@ export function LibraryView({
                         src={e.coverUrl}
                         alt=""
                         loading="lazy"
+                        onError={onCoverError}
                         className="hidden sm:block w-12 h-16 object-cover rounded-md border border-gray-800 bg-gray-950 shrink-0"
                       />
                     ) : (

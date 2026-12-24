@@ -8,6 +8,27 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.43] — 2026-12-18
+
+### Fixed
+
+- **Cover images no longer render broken-image artifacts.** Provider
+  CDNs move and old imports carry dead URLs; library and discover
+  `<img>` elements now swap to a neutral placeholder on load failure
+  (`lib/cover-placeholder.ts`, once, no per-card state).
+
+### Added
+
+- **Live import progress bar.** `runImport` emits per-platform /
+  per-item counters to an in-memory store (`lib/library/progress.ts`,
+  +2 tests); the library page polls `GET /api/library/import/progress`
+  (auth'd, 2/s bounded) while its POST runs and renders a determinate
+  bar (“Importing myanimelist — 420/2643 titles · 16%”) with an
+  indeterminate pulse during fetch phases. Stale runs (crashed or
+  recycled process) fall back to the pulse instead of hanging.
+  Sync pushes already show per-card Saving… states from the stepper.
+- Version → A0.0.43.
+
 ## [0.0.42] — 2026-12-18
 
 ### Changed
