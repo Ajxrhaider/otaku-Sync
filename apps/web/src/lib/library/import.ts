@@ -19,6 +19,7 @@ import {
   patchPlatformProgress,
   startImportProgress,
 } from "./progress";
+import { parseImportText } from "./file-transfer";
 
 import * as anilist from "./importers/anilist";
 import * as myanimelist from "./importers/myanimelist";
@@ -52,20 +53,20 @@ export interface ImportRunOptions {
  * Import the user's libraries from the given platforms and merge them
  * into the record. Returns one outcome per requested platform.
  */
-export async function runImport(
-  userId: string,
-  options: ImportRunOptions = {},
-): Promise<ImportOutcome[]> {
-  const requested =
-    options.platforms && options.platforms.length > 0
-      ? options.platforms
-      : IMPORTABLE_PLATFORMS;
+/** Thrown by runFileImport for bad input (route maps it to 400). */
+export class FileImportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FileImportError";
+  }
+}
 
-  const prefs = await loadHierarchyPrefs(userId);
-
-  // One pass over the user's existing rows → O(1) cross-id lookups for
-  // the WHOLE run. Without it every unmatched item re-scanned every row
-  // of its kind over the wire (a 2643-item MAL import took 69 min).
+/**
+ * One pass over the user's existing rows → O(1) cross-id lookups for a
+ * whole run. Without it every unmatched item re-scanned every row of its
+ * kind over the wire (a 2643-item MAL import took 69 min).
+ */
+async function buildIdIndex(userId: string): Promise<Map<string, string>> {
   const idIndex = new Map<string, string>();
   try {
     const rows = await prisma.libraryEntry.findMany({
@@ -80,6 +81,20 @@ export async function runImport(
   } catch (err) {
     console.warn("[library] id-index build failed (per-item fallback):", err);
   }
+  return idIndex;
+}
+
+export async function runImport(
+  userId: string,
+  options: ImportRunOptions = {},
+): Promise<ImportOutcome[]> {
+  const requested =
+    options.platforms && options.platforms.length > 0
+      ? options.platforms
+      : IMPORTABLE_PLATFORMS;
+
+  const prefs = await loadHierarchyPrefs(userId);
+  const idIndex = await buildIdIndex(userId);
 
   const outcomes: ImportOutcome[] = [];
 
@@ -178,4 +193,77 @@ export async function runImport(
   }
   finishImportProgress(userId);
   return outcomes;
+}
+
+/**
+ * Ingest a user-supplied CSV/JSON file (PR #42 — export/import). Parse
+ * errors throw FileImportError BEFORE any DB work (route → 400); storage
+ * failures surface as LibraryStoreError (route → 503). Progress rides
+ * the same in-memory bar as platform imports under the "file" label.
+ */
+export async function runFileImport(
+  userId: string,
+  text: string,
+): Promise<{ outcome: ImportOutcome; warnings: string[] }> {
+  const { items, warnings } = parseImportText(text); // throws on bad JSON
+  if (items.length === 0) {
+    throw new FileImportError(
+      warnings.length > 0
+        ? `No importable rows — ${warnings[0]}`
+        : "No importable rows found (need a header + data rows, or a JSON array)",
+    );
+  }
+  if (items.length > 20_000) {
+    throw new FileImportError("File has too many rows (20,000 max)");
+  }
+
+  const prefs = await loadHierarchyPrefs(userId);
+  const idIndex = await buildIdIndex(userId);
+
+  startImportProgress(userId);
+  patchImportProgress(userId, {
+    phase: "ingesting",
+    currentPlatform: "file",
+    itemsTotal: items.length,
+  });
+  patchPlatformProgress(userId, "file", { fetched: items.length });
+
+  let ingested = 0;
+  let conflicts = 0;
+  try {
+    for (const item of items) {
+      try {
+        const res = await ingestItem(userId, item, prefs, { idIndex });
+        ingested += 1;
+        if (res.needsDecision) conflicts += 1;
+        if (ingested % 10 === 0) {
+          patchImportProgress(userId, { itemsDone: ingested });
+          patchPlatformProgress(userId, "file", { ingested, conflicts });
+        }
+      } catch (err) {
+        if (err instanceof LibraryStoreError) throw err; // storage is down
+        console.warn("[library] file ingest failed:", err);
+        warnings.push(`"${item.title}": merge failed (row skipped)`);
+      }
+    }
+    patchImportProgress(userId, { itemsDone: ingested });
+    patchPlatformProgress(userId, "file", {
+      ingested,
+      conflicts,
+      done: true,
+    });
+    return {
+      outcome: {
+        platform: "anime-planet",
+        fetched: items.length,
+        ingested,
+        conflicts,
+      },
+      warnings,
+    };
+  } finally {
+    // Always close the bar — even on storage failure — so the UI's
+    // poll doesn't spin on a run that will never finish.
+    finishImportProgress(userId);
+  }
 }

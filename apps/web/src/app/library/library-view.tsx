@@ -11,6 +11,7 @@
 import { useMemo, useRef, useState } from "react";
 import { onCoverError } from "@/lib/cover-placeholder";
 import { FilterSelect } from "./filter-select";
+import { entriesToCsv, entriesToJson } from "@/lib/library/file-transfer";
 import {
   EMPTY_FILTERS,
   entryMatches,
@@ -728,6 +729,75 @@ export function LibraryView({
     }
   }
 
+  function exportLibrary(fmt: "csv" | "json") {
+    const text = fmt === "csv" ? entriesToCsv(entries) : entriesToJson(entries);
+    const blob = new Blob([text], {
+      type: fmt === "csv" ? "text/csv;charset=utf-8" : "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `otaku-sync-library-${new Date().toISOString().slice(0, 10)}.${fmt}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function runFileImport(file: File) {
+    setImporting(true);
+    setNotice(null);
+    setImportProgress(null);
+    // Same 500ms progress poll as runImport — the bar shows per-row
+    // merge progress instead of a frozen button.
+    if (progressTimer.current) clearInterval(progressTimer.current);
+    progressTimer.current = setInterval(() => {
+      void fetch("/api/library/import/progress")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { progress?: ImportProgress } | null) => {
+          if (data?.progress) setImportProgress(data.progress);
+        })
+        .catch(() => {
+          /* polling is best-effort — the POST result is authoritative */
+        });
+    }, 500);
+    try {
+      const text = await file.text();
+      const res = await fetch("/api/library/import/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, filename: file.name }),
+      });
+      const data = (await res.json()) as {
+        outcomes?: typeof importOutcomes;
+        warnings?: string[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice(data.error ?? "File import failed");
+      } else {
+        setImportOutcomes(data.outcomes ?? []);
+        const warns = data.warnings ?? [];
+        if (warns.length > 0) {
+          console.warn("[library] file import warnings:", warns);
+          setNotice(
+            `File imported — ${warns.length} row warning(s), see console.`,
+          );
+        } else {
+          setNotice(null);
+        }
+      }
+      refresh();
+    } catch {
+      setNotice("File import failed — is the server reachable?");
+    } finally {
+      if (progressTimer.current) {
+        clearInterval(progressTimer.current);
+        progressTimer.current = null;
+      }
+      setImportProgress(null);
+      setImporting(false);
+    }
+  }
+
   const importable = connected.length > 0;
 
   return (
@@ -805,6 +875,38 @@ export function LibraryView({
         >
           {showEditor ? "Hide hierarchy editor" : "Edit hierarchy"}
         </button>
+        <button
+          type="button"
+          onClick={() => exportLibrary("csv")}
+          className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-lg px-4 py-2 transition-colors"
+        >
+          Export CSV
+        </button>
+        <button
+          type="button"
+          onClick={() => exportLibrary("json")}
+          className="text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-lg px-4 py-2 transition-colors"
+        >
+          Export JSON
+        </button>
+        <label
+          className={`text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-lg px-4 py-2 transition-colors cursor-pointer ${
+            importing ? "opacity-50 pointer-events-none" : ""
+          }`}
+        >
+          Import file
+          <input
+            type="file"
+            accept=".csv,.json,text/csv,application/json"
+            className="hidden"
+            disabled={importing}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void runFileImport(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
         <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
           <input
             type="checkbox"
