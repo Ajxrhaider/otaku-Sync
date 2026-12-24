@@ -8,6 +8,20 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.46] — 2026-12-18
+
+### Fixed
+
+- **MyAnimeList Test-connection probe (HTTP 404).** The probe asked
+  `GET /v2/users/me`, a path MAL v2 does not have — it answers 404,
+  so the button reported "MyAnimeList probe failed (HTTP 404) — your
+  token was not judged" for perfectly healthy links. It now calls
+  `/v2/users/@me`, the documented current-user endpoint already used
+  by the connect callback and the importer. Regression tests: the
+  404 fallback message + a source guard that the probe URL stays on
+  `@me`.
+- Version → A0.0.46.
+
 ## [0.0.45] — 2026-12-18
 
 ### Added
