@@ -8,6 +8,29 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.49] — 2026-12-18
+
+### Added
+
+- **Title synonyms + cross-ids via Manami anime-offline-database.**
+  A work known as "Plaything" on one site and "A Sense of Enjoyment"
+  on another no longer becomes two library entries. New
+  `lib/library/title-synonyms.ts` fetches the Manami dataset (ODbL,
+  © Manami contributors — served from GitHub _releases_ since
+  2025-25, never vendored), builds a normalized-title → work index
+  (24 h cache, in-flight dedupe, failure-soft), and hooks it into
+  matching: **ingest** enriches `altIds` with Manami cross-ids
+  (myanimelist/anilist/kitsu) and falls back to them for rosetta
+  mapping resolution, and creates new entries under the canonical
+  Manami title; **findEntryFor** expands a missed `title:` key to
+  every synonym of the work — after the id index (imports pay the
+  extra query only when platform ids also missed) and before the
+  full-kind scan (single-item callers skip the O(rows) fallback).
+  Platform imports, file import, and catalog add all funnel through
+  these two points, so every path benefits. +7 tests (index build,
+  source-URL id parsing, cache/TTL, failure-soft, URL stability).
+- Version → A0.0.49.
+
 ## [0.0.48] — 2026-12-18
 
 ### Fixed
