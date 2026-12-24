@@ -62,6 +62,7 @@ type EntryRow = {
   score: number | null;
   progressSource: string;
   progressAt: Date | null;
+  isAdult: boolean;
   needsDecision: boolean;
   customHierarchy: string[];
   genres: string[];
@@ -368,6 +369,20 @@ export async function ingestItem(
     throw new LibraryStoreError("Library storage is not available yet");
   }
 
+  // Adult flag only ever flips ON — a provider saying false must not
+  // clear a true from another source or an earlier import.
+  if (row && item.isAdult && !row.isAdult) {
+    try {
+      await prisma.libraryEntry.update({
+        where: { id: row.id },
+        data: { isAdult: true },
+      });
+      row = { ...row, isAdult: true };
+    } catch {
+      // Non-fatal — the flag retries on the next import.
+    }
+  }
+
   const snapshot = {
     platform: item.platform as string,
     status: item.status ?? null,
@@ -412,6 +427,7 @@ export async function ingestItem(
           totalChapters: item.totalChapters ?? null,
           totalVolumes: item.totalVolumes ?? null,
           coverUrl: item.coverUrl ?? null,
+          isAdult: item.isAdult ?? false,
           platformIds: ids,
           states: {
             create: {
@@ -638,6 +654,8 @@ export interface ManualEdit {
   episode?: number;
   chapter?: number;
   volume?: number;
+  /** 0–10, same scale as imports (stamps progressSource "web"). */
+  score?: number;
 }
 
 /**

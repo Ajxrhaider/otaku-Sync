@@ -271,6 +271,7 @@ model LibraryEntry {
   totalChapters  Int?
   totalVolumes   Int?
   coverUrl       String?
+  isAdult        Boolean @default(false) // adult/NSFW flag from providers (AniList isAdult, MAL nsfw)
 
   // { platform: externalId } — the platforms this title exists on for this user
   platformIds    Json     @default("{}")

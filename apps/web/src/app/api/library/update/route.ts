@@ -99,6 +99,20 @@ export async function POST(request: NextRequest) {
       }
       set[field] = v;
     }
+    if (raw.score !== undefined) {
+      if (
+        typeof raw.score !== "number" ||
+        !Number.isFinite(raw.score) ||
+        raw.score < 0 ||
+        raw.score > 10
+      ) {
+        return NextResponse.json(
+          { error: "score must be a number between 0 and 10" },
+          { status: 400 },
+        );
+      }
+      set.score = raw.score;
+    }
     if (Object.keys(set).length === 0) {
       return NextResponse.json(
         { error: "set must change at least one field" },

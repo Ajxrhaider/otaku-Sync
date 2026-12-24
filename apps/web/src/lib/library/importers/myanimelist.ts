@@ -91,6 +91,7 @@ export function normalizeMalItem(
     chapter: kind === "manga" ? (ls.num_chapters_read ?? null) : null,
     volume: kind === "manga" ? (ls.num_volumes_read ?? null) : null,
     score: typeof ls.score === "number" && ls.score > 0 ? ls.score : null,
+    isAdult: Boolean((node as { nsfw?: boolean }).nsfw),
     progressAt: node.updated_at ?? null,
     genres: (node.genres ?? []).map((g) => g.name),
     season: seasonFromDate(node.start_date),

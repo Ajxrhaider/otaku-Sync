@@ -8,6 +8,31 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.45] — 2026-12-18
+
+### Added
+
+- **Multi-select filters with per-filter exclude mode.** Every
+  categorical toolbar filter (Kind, Status, Genre, Season, Year,
+  Format) is now a checklist dropdown with a **≠ toggle**: select
+  several values and flip to "everything EXCEPT these" — e.g. show the
+  whole library except Winter and Spring. Empty selection = no
+  restriction; the pure matching core (`lib/library/filter-match.ts`)
+  is unit-tested (+3 tests). Free-text search and conflicts-only keep
+  their behavior.
+- **18+ filter (Content).** New `isAdult` column on `LibraryEntry`
+  (**REQUIRED: run `pnpm db:push` after pulling**), populated from
+  AniList `isAdult` and MyAnimeList `nsfw` on import (existing rows
+  flip on the next re-import; the flag only ever turns ON). The
+  Content filter shows SFW-only / 18+-only / everything.
+- **Score editing.** The library edit panel gains a Score (0–10)
+  field; `POST /api/library/update` validates and stores it with the
+  usual human-edit stamp (`progressSource: "web"` — imports won't
+  clobber it). Local to the record for now; pushing scores out to
+  providers is a follow-up (the fan-out currently carries progress +
+  status).
+- Version → A0.0.45.
+
 ## [0.0.44] — 2026-12-18
 
 ### Added
