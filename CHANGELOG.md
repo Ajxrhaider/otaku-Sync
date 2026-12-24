@@ -8,6 +8,17 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.42] — 2026-12-18
+
+### Changed
+
+- **Dashboard: one wave of reads.** Library stats now ride the same
+  `Promise.all` as trackers/history/activity instead of running as a
+  second sequential block — one fewer database round-trip group per
+  dashboard render (matters most on high-latency links, where each
+  block costs a full RTT to the database).
+- Version → A0.0.42.
+
 ## [0.0.41] — 2026-12-18
 
 ### Fixed

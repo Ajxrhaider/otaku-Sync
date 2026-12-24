@@ -142,36 +142,34 @@ export default async function DashboardPage({
   // Unified read (raw SQL with Prisma fallback — see lib/trackers.ts),
   // plus server-side initial data for the feed and queue widgets so both
   // render fully on first paint (no fetch-in-effect on the client).
-  const [trackers, history, activityCount] = await Promise.all([
+  // ONE wave of reads: every query here costs a round trip to the
+  // database (hundreds of ms from far-away links), so the library
+  // stats ride the same Promise.all instead of a second sequential
+  // block after it.
+  const [trackers, history, activityCount, statsResult] = await Promise.all([
     getConnectedTrackers(userId),
     getSyncHistorySafe(userId),
-    // True total for the stat card — the feed above is capped at 10 rows,
-    // so history.length would under-report for active accounts.
+    // True total for the stat card — the feed above is capped at 10
+    // rows, so history.length would under-report for active accounts.
     getSyncActivityCountSafe(userId),
+    // Counts in SQL — loading 2643 rows to count them made the
+    // dashboard's first paint crawl (and dev-mode worse). A
+    // pre-migration deployment (library tables absent) reports null →
+    // card hides; the /library page explains the fix in that state.
+    libraryStatsFn(userId)
+      .then((s) => ({ ok: true as const, s }))
+      .catch((err: unknown) => {
+        if (err instanceof LibraryStoreError) {
+          return { ok: false as const, s: null };
+        }
+        throw err;
+      }),
   ]);
+  const libraryStats = statsResult.ok ? statsResult.s : null;
   const connectedSet = new Set(trackers.map((t) => t.platform));
   const usernameFor = (platform: string) =>
     trackers.find((t) => t.platform === platform)?.username;
   const initialResolved = listResolved(userId);
-
-  // Library record summary for the dashboard card. A pre-migration
-  // deployment (library tables absent) reports null → card hides; the
-  // /library page explains the fix in that state.
-  let libraryStats: {
-    total: number;
-    anime: number;
-    manga: number;
-    active: number;
-    completed: number;
-    conflicts: number;
-  } | null = null;
-  try {
-    // Counts in SQL — loading 2643 rows to count them made the
-    // dashboard's first paint crawl (and dev-mode worse).
-    libraryStats = await libraryStatsFn(userId);
-  } catch (err) {
-    if (!(err instanceof LibraryStoreError)) throw err;
-  }
 
   // ?connected=<platform> is appended by OAuth callbacks after a successful
   // link — surface a confirmation banner for it.
