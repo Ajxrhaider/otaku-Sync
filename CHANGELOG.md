@@ -8,6 +8,27 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.47] — 2026-12-18
+
+### Added
+
+- **Library export (CSV / JSON).** Two toolbar buttons dump the whole
+  library to a downloadable file — flat rows with titles (all three),
+  status, progress, score, genres, season/year/format, 18+ flag,
+  cover URL, and cross-platform ids (altIds). CSV is RFC4180-escaped;
+  JSON keeps native arrays/objects. Built client-side from loaded
+  data; no server round-trip.
+- **Library import from file.** "Import file" in the toolbar accepts
+  CSV (header row required) or a JSON array of the same rows the
+  exporter writes — format is auto-detected. Rows merge through the
+  normal ingest pipeline under the Anime-Planet platform identity, so
+  **re-importing your own export updates entries instead of
+  duplicating them** (title+kind match). Status aliases (ptw, on
+  hold, reading, …) are accepted; unusable rows are skipped with
+  warnings. Same live progress bar as platform imports, 5
+  files/min/user, 10 MB / 20,000-row caps.
+- Version → A0.0.47.
+
 ## [0.0.46] — 2026-12-18
 
 ### Fixed
