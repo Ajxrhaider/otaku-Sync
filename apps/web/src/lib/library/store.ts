@@ -24,6 +24,7 @@ import { canonicalFrom, mergeSnapshot, type CanonicalRecord } from "./merge";
 import type { ImportedItem } from "./importers/types";
 import { findLibraryMappingId } from "@/lib/mapping-resolver";
 import { isStaleSchemaError, STALE_SCHEMA_HINT } from "./schema-errors";
+import { manamiLookup } from "./title-synonyms";
 
 export class LibraryStoreError extends Error {
   constructor(message: string) {
@@ -227,8 +228,7 @@ async function findEntryFor(
     throw storeError(err);
   }
 
-  // Run-scoped index (import path): O(1) lookups, and a miss is
-  // authoritative — the index was built from every existing row.
+  // Run-scoped index (import path): O(1) lookups.
   if (idIndex) {
     for (const [p, id] of candidates) {
       const hit = idIndex.get(`${p}:${id}`);
@@ -250,8 +250,41 @@ async function findEntryFor(
         return { id: hit };
       }
     }
-    return null;
+    // Miss is authoritative for platform ids — fall through to the
+    // synonym check below (a row may exist under another title of
+    // the same work with no shared platform id).
   }
+
+  // Synonym expansion (Manami): the row may live under ANY title of
+  // the same work. After the id index so imports pay this indexed
+  // query only when platform ids also missed; before the full-kind
+  // scan so single-item callers skip the O(rows) fallback.
+  if (matchKey.startsWith("title:")) {
+    const norm = matchKey.slice("title:".length);
+    const group = await manamiLookup(norm);
+    if (group) {
+      const keys = group.titles
+        .filter((t) => t !== norm)
+        .map((t) => `title:${t}`);
+      if (keys.length > 0) {
+        try {
+          const bySyn = await prisma.libraryEntry.findFirst({
+            where: { userId, kind, matchKey: { in: keys } },
+            select: { id: true },
+          });
+          if (bySyn) {
+            remember(idIndex, candidates, bySyn.id);
+            return bySyn;
+          }
+        } catch (err) {
+          console.warn("[library] synonym lookup failed:", err);
+          throw storeError(err);
+        }
+      }
+    }
+  }
+
+  if (idIndex) return null; // indexed run: ids + synonyms both missed
 
   // Fallback (no index — single-item callers): cross-id scan over the
   // kind, any stored platform id equal to ours or a cross-id.
@@ -345,13 +378,31 @@ export async function ingestItem(
   options: IngestOptions = {},
 ): Promise<IngestResult> {
   const kind = item.kind;
-  const altIds = item.altIds ?? {};
-  const mappingId = await findLibraryMappingId(
+  const altIds = { ...(item.altIds ?? {}) };
+  // Manami synonyms/cross-ids: enrich altIds so the id index can match
+  // a work we only know by another title's id, and fall back to
+  // Manami's ids for rosetta when the item's own id has no mapping.
+  const manami = await manamiLookup(item.title);
+  if (manami) {
+    for (const [p, id] of Object.entries(manami.ids)) {
+      if (p !== item.platform && !altIds[p]) altIds[p] = id;
+    }
+  }
+  let mappingId = await findLibraryMappingId(
     kind,
     item.platform,
     item.externalId,
   );
-  const matchKey = matchKeyFor(mappingId, item.title);
+  if (!mappingId && manami) {
+    for (const [p, id] of Object.entries(manami.ids)) {
+      mappingId = await findLibraryMappingId(kind, p, id);
+      if (mappingId) break;
+    }
+  }
+  // Canonical title keeps NEW matchKeys stable across synonyms — any
+  // known spelling converges on one key; findEntryFor's expansion
+  // still finds entries that were created under another spelling.
+  const matchKey = matchKeyFor(mappingId, manami?.canonical ?? item.title);
 
   let row: (EntryRow & { id: string }) | null = null;
   try {
