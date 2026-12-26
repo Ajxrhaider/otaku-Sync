@@ -36,6 +36,7 @@ export interface ImportedItem {
   season?: string | null; // winter|spring|summer|fall
   year?: number | null;
   format?: string | null; // TV|movie|OVA|manga|manhwa|...
+  country?: string | null; // ISO origin (AniList countryOfOrigin) — refines manga→manhwa/manhua
   mediaStatus?: string | null; // airing|publishing|finished|...
   totalEpisodes?: number | null;
   totalChapters?: number | null;

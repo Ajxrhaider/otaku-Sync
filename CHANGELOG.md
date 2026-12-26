@@ -8,6 +8,27 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.51] — 2026-12-18
+
+### Added
+
+- **Readable wishlist subtypes.**
+  - `LibraryEntry.country` (nullable): AniList `countryOfOrigin` now rides
+    in with every import and fills missing values on later re-imports
+    (fillMissing), like the other metadata columns.
+  - AniList import query fetches `countryOfOrigin`; other providers keep
+    `null` — their format vocabularies already encode manhwa / manhua /
+    light novel (MAL `manhwa`, `light_novel`).
+  - New pure `lib/library/subtype.ts` `readableSubtype(kind, format,
+country)`: maps every provider format vocabulary (AniList `TV_SHORT`,
+    `ONE_SHOT`; MAL `light_novel`; Kitsu `movie`) to display labels and
+    refines plain `MANGA` by origin — JP → Manga, KR → Manhwa, CN/TW →
+    Manhua. Unknown formats pass through untouched; 5 tests.
+  - Library UI: format chips, the Format facet and group-by-format show
+    readable labels ("TV short", "Light novel", "Manhwa") instead of raw
+    provider strings — the wishlist reads like a reading list, not
+    alphabet soup.
+
 ## [0.0.50] — 2026-12-18
 
 ### Added

@@ -12,6 +12,7 @@ import { useMemo, useRef, useState } from "react";
 import { onCoverError } from "@/lib/cover-placeholder";
 import { FilterSelect } from "./filter-select";
 import { entriesToCsv, entriesToJson } from "@/lib/library/file-transfer";
+import { readableSubtype } from "@/lib/library/subtype";
 import {
   EMPTY_FILTERS,
   entryMatches,
@@ -55,6 +56,7 @@ export interface LibraryEntryJson {
   season: string | null;
   year: number | null;
   format: string | null;
+  country: string | null;
   mediaStatus: string | null;
   totalEpisodes: number | null;
   totalChapters: number | null;
@@ -490,7 +492,8 @@ export function LibraryView({
             : "No season";
           break;
         case "format":
-          key = e.format ?? "Unknown format";
+          key =
+            readableSubtype(e.kind, e.format, e.country) ?? "Unknown format";
           break;
         case "status":
           key = statusLabel(e.status, e.kind);
@@ -1048,7 +1051,10 @@ export function LibraryView({
           />
           <FilterSelect
             label="Format"
-            options={facets.formats.map((f) => ({ value: f, label: f }))}
+            options={facets.formats.map((f) => ({
+              value: f,
+              label: readableSubtype(null, f, null) ?? f,
+            }))}
             sel={cat.format.sel}
             excl={cat.format.excl}
             onChange={(sel) => setCatPart("format", { sel })}
@@ -1280,7 +1286,7 @@ export function LibraryView({
                     </span>
                     {e.format && (
                       <span className="text-[10px] uppercase tracking-wide bg-gray-800 text-gray-400 rounded px-2 py-0.5">
-                        {e.format}
+                        {readableSubtype(e.kind, e.format, e.country)}
                       </span>
                     )}
                     {e.season && (
