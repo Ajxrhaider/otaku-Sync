@@ -63,6 +63,7 @@ interface MediaListItem {
     volumes: number | null;
     status: string | null;
     format: string | null;
+    countryOfOrigin: string | null;
     season: string | null;
     seasonYear: number | null;
     genres: string[] | null;
@@ -104,6 +105,7 @@ query ($page: Int, $userName: String, $type: MediaType) {
         volumes
         status
         format
+        countryOfOrigin
         season
         seasonYear
         genres
@@ -143,6 +145,7 @@ export function normalizeMediaListItem(item: MediaListItem): ImportedItem {
     season: media.season ? media.season.toLowerCase() : null,
     year: media.seasonYear ?? item.startedAt?.year ?? null,
     format: media.format ?? null,
+    country: media.countryOfOrigin ?? null,
     mediaStatus: media.status ?? null,
     totalEpisodes: media.episodes,
     totalChapters: media.chapters,

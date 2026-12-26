@@ -80,6 +80,7 @@ type EntryRow = {
   season: string | null;
   year: number | null;
   format: string | null;
+  country: string | null;
   mediaStatus: string | null;
   totalEpisodes: number | null;
   totalChapters: number | null;
@@ -333,6 +334,7 @@ function fillMissing(
   if (!row.season && item.season) data.season = item.season;
   if (row.year == null && item.year != null) data.year = item.year;
   if (!row.format && item.format) data.format = item.format;
+  if (!row.country && item.country) data.country = item.country;
   if (!row.mediaStatus && item.mediaStatus) data.mediaStatus = item.mediaStatus;
   if (row.totalEpisodes == null && item.totalEpisodes != null)
     data.totalEpisodes = item.totalEpisodes;
@@ -483,6 +485,7 @@ export async function ingestItem(
           season: item.season ?? null,
           year: item.year ?? null,
           format: item.format ?? null,
+          country: item.country ?? null,
           mediaStatus: item.mediaStatus ?? null,
           totalEpisodes: item.totalEpisodes ?? null,
           totalChapters: item.totalChapters ?? null,

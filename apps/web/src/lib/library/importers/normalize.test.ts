@@ -28,6 +28,7 @@ describe("anilist normalize", () => {
         type: "ANIME",
         status: "RELEASING",
         format: "TV",
+        countryOfOrigin: "JP",
         season: "SPRING",
         seasonYear: 2025,
         averageScore: null,
@@ -66,6 +67,7 @@ describe("anilist normalize", () => {
         volumes: null,
         status: null,
         format: null,
+        countryOfOrigin: "KR",
         season: null,
         seasonYear: null,
         genres: null,
@@ -78,6 +80,7 @@ describe("anilist normalize", () => {
     assert.equal(item.episode, null);
     assert.equal(item.chapter, 12);
     assert.equal(item.score, null);
+    assert.equal(item.country, "KR"); // countryOfOrigin rides along even sans format
   });
 });
 

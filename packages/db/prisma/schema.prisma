@@ -266,6 +266,7 @@ model LibraryEntry {
   season         String?  // winter|spring|summer|fall
   year           Int?
   format         String?  // TV|movie|OVA|manga|manhwa|...
+  country        String?  // ISO origin (AniList countryOfOrigin): JP manga, KR manhwa, CN/TW manhua
   mediaStatus    String?  // airing|publishing|finished|...
   totalEpisodes  Int?
   totalChapters  Int?
