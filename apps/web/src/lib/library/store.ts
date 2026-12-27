@@ -22,7 +22,10 @@ import { resolveHierarchy } from "@otaku-sync/sync-core";
 import { matchKeyFor, normalizeTitle } from "./match";
 import { canonicalFrom, mergeSnapshot, type CanonicalRecord } from "./merge";
 import type { ImportedItem } from "./importers/types";
-import { findLibraryMappingId } from "@/lib/mapping-resolver";
+import {
+  findLibraryMappingId,
+  libraryMappingCandidateKey,
+} from "@/lib/mapping-resolver";
 import { isStaleSchemaError, STALE_SCHEMA_HINT } from "./schema-errors";
 import { manamiLookup } from "./title-synonyms";
 
@@ -57,7 +60,8 @@ export interface IngestResult {
   needsDecision: boolean;
 }
 
-type EntryRow = {
+/** One LibraryEntry row as ingestItem sees it (full Prisma row). */
+export type EntryRow = {
   id: string;
   matchKey: string;
   mappingId: string | null;
@@ -371,6 +375,28 @@ export interface IngestOptions {
    * dedupe too.
    */
   idIndex?: Map<string, string>;
+
+  /**
+   * Bulk-prefetched mapping rows for this import batch (runImport /
+   * runFileImport): `kind:platform:externalId` → mappingId|null. When
+   * provided, ingestItem skips its per-item findFirst round trips (the
+   * pooler RTT dominated a 2,643-title import). Every candidate the item
+   * could consult (its own id plus every Manami id) must be in the map.
+   */
+  prefetchedMappings?: Map<string, string | null>;
+
+  /**
+   * Bulk-prefetched entry rows by matchKey for this import batch. A hit
+   * replaces the per-item findUnique; a miss still falls through to the
+   * platform-id lookup (the entry may exist under another canonical
+   * title). Keys already in `batchSeen` bypass the map so an in-batch
+   * second ingest of the same work live-reads the first's fresh row —
+   * same merge semantics as before.
+   */
+  prefetchedRows?: Map<string, EntryRow & { id: string }>;
+
+  /** matchKeys already ingested in this batch (see prefetchedRows). */
+  batchSeen?: Set<string>;
 }
 
 export async function ingestItem(
@@ -390,15 +416,35 @@ export async function ingestItem(
       if (p !== item.platform && !altIds[p]) altIds[p] = id;
     }
   }
-  let mappingId = await findLibraryMappingId(
-    kind,
-    item.platform,
-    item.externalId,
-  );
-  if (!mappingId && manami) {
-    for (const [p, id] of Object.entries(manami.ids)) {
-      mappingId = await findLibraryMappingId(kind, p, id);
-      if (mappingId) break;
+  let mappingId: string | null = null;
+  if (options.prefetchedMappings) {
+    // Batch-prefetched: every candidate triple was loaded in one round
+    // trip per (kind, platform) — consult the map in the same order the
+    // per-item path would have queried.
+    mappingId =
+      options.prefetchedMappings.get(
+        libraryMappingCandidateKey(kind, item.platform, item.externalId),
+      ) ?? null;
+    if (!mappingId && manami) {
+      for (const [p, id] of Object.entries(manami.ids)) {
+        mappingId =
+          options.prefetchedMappings.get(
+            libraryMappingCandidateKey(kind, p, id),
+          ) ?? null;
+        if (mappingId) break;
+      }
+    }
+  } else {
+    mappingId = await findLibraryMappingId(
+      kind,
+      item.platform,
+      item.externalId,
+    );
+    if (!mappingId && manami) {
+      for (const [p, id] of Object.entries(manami.ids)) {
+        mappingId = await findLibraryMappingId(kind, p, id);
+        if (mappingId) break;
+      }
     }
   }
   // Canonical title keeps NEW matchKeys stable across synonyms — any
@@ -408,23 +454,33 @@ export async function ingestItem(
 
   let row: (EntryRow & { id: string }) | null = null;
   try {
-    row = (await prisma.libraryEntry.findUnique({
-      where: { userId_matchKey: { userId, matchKey } },
-    })) as (EntryRow & { id: string }) | null;
+    const prefetchUsable =
+      options.prefetchedRows !== undefined && !options.batchSeen?.has(matchKey);
+    if (prefetchUsable && options.prefetchedRows) {
+      row = options.prefetchedRows.get(matchKey) ?? null;
+      // Mark processed so a second item converging on this work (same
+      // matchKey via synonyms) live-reads the fresh row instead.
+      options.batchSeen?.add(matchKey);
+    }
     if (!row) {
-      const hit = await findEntryFor(
-        userId,
-        kind,
-        matchKey,
-        item.platform,
-        item.externalId,
-        altIds,
-        options.idIndex,
-      );
-      if (hit) {
-        row = (await prisma.libraryEntry.findUnique({
-          where: { id: hit.id },
-        })) as (EntryRow & { id: string }) | null;
+      row = (await prisma.libraryEntry.findUnique({
+        where: { userId_matchKey: { userId, matchKey } },
+      })) as (EntryRow & { id: string }) | null;
+      if (!row) {
+        const hit = await findEntryFor(
+          userId,
+          kind,
+          matchKey,
+          item.platform,
+          item.externalId,
+          altIds,
+          options.idIndex,
+        );
+        if (hit) {
+          row = (await prisma.libraryEntry.findUnique({
+            where: { id: hit.id },
+          })) as (EntryRow & { id: string }) | null;
+        }
       }
     }
   } catch (err) {
