@@ -72,6 +72,7 @@ export function progressOverrides(
   } else if (set.episode !== undefined) {
     out.episodes = set.episode;
   }
+  if (set.score !== undefined) out.score = Math.round(set.score); // Shikimori user_rate: int 0–10
   return out;
 }
 

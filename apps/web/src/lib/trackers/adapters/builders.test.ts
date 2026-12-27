@@ -12,6 +12,7 @@ import { buildMalForm } from "./myanimelist";
 import { buildMuUpdateBody, muListId } from "./mangaupdates";
 import { episodeDelta } from "./simkl";
 import { progressOverrides } from "./shikimori";
+import { kitsuRatingTwenty } from "./kitsu";
 
 // ── AniList ──────────────────────────────────────────────────────────────
 
@@ -154,4 +155,39 @@ test("shikimori: overrides split by kind (episodes vs chapters/volumes)", () => 
   });
   assert.deepEqual(manga, { chapters: 30, volumes: 3 });
   assert.equal("episodes" in manga, false);
+});
+
+// ── Score push-out ───────────────────────────────────────────────────────
+
+test("anilist: score pushes raw POINT_100 (×10) with the raw variant pinned", () => {
+  const push = buildAnilistPush(123, { score: 8.3 }, "anime");
+  assert.ok(push);
+  assert.equal(push.variables.score, 83);
+  assert.ok(push.query.includes("$score: Int"));
+  assert.ok(push.query.includes("scoreRawVariant: POINT_100"));
+});
+
+test("mal: score is the integer 0-10 form field", () => {
+  const body = buildMalForm({ score: 8.6 }, "anime");
+  assert.equal(body.get("score"), "9");
+});
+
+test("shikimori: score rides into the user_rate PUT as an int", () => {
+  const out = progressOverrides({
+    id: "z",
+    platform: "shikimori",
+    externalId: "3",
+    kind: "anime",
+    surface: "web",
+    updatedAt: "2026-12-18T00:00:00Z",
+    set: { score: 7.5 },
+  });
+  assert.deepEqual(out, { score: 8 });
+});
+
+test("kitsu: ratingTwenty is ×2 clamped into 2..20; unrated omitted", () => {
+  assert.equal(kitsuRatingTwenty(8.3), 17);
+  assert.equal(kitsuRatingTwenty(10), 20);
+  assert.equal(kitsuRatingTwenty(0.5), 2); // clamps up to one star
+  assert.equal(kitsuRatingTwenty(0), null); // unrated
 });

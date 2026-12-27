@@ -20,6 +20,7 @@ const progressFieldsSchema = z.object({
   chapter: z.number().int().nonnegative().optional(),
   volume: z.number().int().nonnegative().optional(),
   status: z.enum(WATCH_STATUSES).optional(),
+  score: z.number().min(0).max(10).optional(),
 });
 
 export const progressMutationSchema = z.object({
@@ -34,7 +35,8 @@ export const progressMutationSchema = z.object({
       set.episode !== undefined ||
       set.chapter !== undefined ||
       set.volume !== undefined ||
-      set.status !== undefined,
+      set.status !== undefined ||
+      set.score !== undefined,
     { message: "set must change at least one field" },
   ),
 });

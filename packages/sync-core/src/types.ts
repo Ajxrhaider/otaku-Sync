@@ -43,6 +43,12 @@ export interface ProgressFields {
   chapter?: number;
   volume?: number;
   status?: WatchStatus;
+  /**
+   * Canonical 0–10 score. Adapters convert to the provider scale (MAL int
+   * 0–10, AniList POINT_100 ×10, Kitsu ratingTwenty ×2, Shikimori int 0–10,
+   * MangaBaka rating ×100). 0/absent means unrated.
+   */
+  score?: number;
 }
 
 /**
