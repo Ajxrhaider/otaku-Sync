@@ -20,6 +20,77 @@ import {
   startImportProgress,
 } from "./progress";
 import { parseImportText } from "./file-transfer";
+import { manamiLookup } from "./title-synonyms";
+import { matchKeyFor } from "./match";
+import {
+  bulkFindLibraryMappingIds,
+  libraryMappingCandidateKey,
+} from "@/lib/mapping-resolver";
+import type { ImportedItem } from "./importers/types";
+import type { EntryRow } from "./store";
+
+/**
+ * Bulk-prefetch everything ingestItem would have queried per item:
+ * Manami lookups (in-memory), mapping rows in one findMany per
+ * (kind, platform), and the candidate entry rows in ONE findMany keyed by
+ * matchKey. On a ~200 ms pooler RTT this turned the 2,643-title MAL import
+ * from ~4–7 round trips per item into 2 writes per item + a handful of
+ * reads per batch. Returns the IngestOptions fields the loops spread into
+ * every ingestItem call (plus the matchKey per item, when the caller wants
+ * it).
+ */
+async function prefetchBatch(
+  userId: string,
+  items: ImportedItem[],
+): Promise<{
+  prefetchedMappings: Map<string, string | null>;
+  prefetchedRows: Map<string, EntryRow & { id: string }>;
+  batchSeen: Set<string>;
+}> {
+  const mappingCandidates: Array<{
+    kind: "anime" | "manga";
+    platform: string;
+    externalId: string;
+  }> = [];
+  const canonicalTitles = new Map<ImportedItem, string | null>();
+  for (const item of items) {
+    mappingCandidates.push({
+      kind: item.kind,
+      platform: item.platform,
+      externalId: item.externalId,
+    });
+    const manami = await manamiLookup(item.title);
+    canonicalTitles.set(item, manami?.canonical ?? null);
+    if (manami) {
+      for (const [p, id] of Object.entries(manami.ids)) {
+        mappingCandidates.push({
+          kind: item.kind,
+          platform: p,
+          externalId: id,
+        });
+      }
+    }
+  }
+  const prefetchedMappings = await bulkFindLibraryMappingIds(mappingCandidates);
+
+  const keys = new Set<string>();
+  for (const item of items) {
+    const mappingId =
+      prefetchedMappings.get(
+        libraryMappingCandidateKey(item.kind, item.platform, item.externalId),
+      ) ?? null;
+    keys.add(matchKeyFor(mappingId, canonicalTitles.get(item) ?? item.title));
+  }
+
+  const prefetchedRows = new Map();
+  if (keys.size > 0) {
+    const rows = await prisma.libraryEntry.findMany({
+      where: { userId, matchKey: { in: [...keys] } },
+    });
+    for (const r of rows) prefetchedRows.set(r.matchKey, r);
+  }
+  return { prefetchedMappings, prefetchedRows, batchSeen: new Set() };
+}
 
 import * as anilist from "./importers/anilist";
 import * as myanimelist from "./importers/myanimelist";
@@ -131,9 +202,17 @@ export async function runImport(
       patchImportProgress(userId, { phase: "ingesting", itemsTotal });
       let ingested = 0;
       let conflicts = 0;
+      // Bulk prefetch: mapping rows + candidate entry rows for the whole
+      // platform batch (a handful of queries instead of 2–5 per item).
+      const batch = await prefetchBatch(userId, items);
       for (const item of items) {
         try {
-          const res = await ingestItem(userId, item, prefs, { idIndex });
+          const res = await ingestItem(userId, item, prefs, {
+            idIndex,
+            prefetchedMappings: batch.prefetchedMappings,
+            prefetchedRows: batch.prefetchedRows,
+            batchSeen: batch.batchSeen,
+          });
           ingested += 1;
           itemsDone += 1;
           if (res.needsDecision) conflicts += 1;
@@ -235,9 +314,16 @@ export async function runFileImport(
   let ingested = 0;
   let conflicts = 0;
   try {
+    // Bulk prefetch — same read-batching as the platform import loop.
+    const batch = await prefetchBatch(userId, items);
     for (const item of items) {
       try {
-        const res = await ingestItem(userId, item, prefs, { idIndex });
+        const res = await ingestItem(userId, item, prefs, {
+          idIndex,
+          prefetchedMappings: batch.prefetchedMappings,
+          prefetchedRows: batch.prefetchedRows,
+          batchSeen: batch.batchSeen,
+        });
         ingested += 1;
         if (res.needsDecision) conflicts += 1;
         if (ingested % 10 === 0) {

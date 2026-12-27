@@ -292,3 +292,108 @@ export async function findLibraryMappingId(
     return null;
   }
 }
+
+/** Map key for bulk mapping prefetches: `kind:platform:externalId`. */
+export function libraryMappingCandidateKey(
+  kind: "anime" | "manga",
+  platform: string,
+  externalId: string,
+): string {
+  return `${kind}:${platform}:${externalId}`;
+}
+
+/**
+ * Mapping rows for a WHOLE import batch: one findMany per (kind, platform)
+ * pair instead of 1–4 findFirst round trips per item. The pooler RTT
+ * dominated a 2,643-title import (~1.2 s each); this cuts the mapping
+ * lookups to a handful of queries per import. Unknown platforms and
+ * non-integer ids on numeric columns stay null (same rules as
+ * findLibraryMappingId); a missing/unprovisioned table leaves everything
+ * null → title fallback, exactly like the per-item path's catch.
+ */
+export async function bulkFindLibraryMappingIds(
+  candidates: ReadonlyArray<{
+    kind: "anime" | "manga";
+    platform: string;
+    externalId: string;
+  }>,
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (candidates.length === 0) return out;
+
+  interface Group {
+    kind: "anime" | "manga";
+    platform: string;
+    field: string;
+    ids: Set<number | string>;
+  }
+  const groups = new Map<string, Group>();
+  for (const c of candidates) {
+    const key = libraryMappingCandidateKey(c.kind, c.platform, c.externalId);
+    if (out.has(key)) continue; // duplicate candidate
+    out.set(key, null); // default: no row (also covers unknown platforms)
+    const spec =
+      c.kind === "manga"
+        ? LIBRARY_MAPPING_FIELDS_MANGA[c.platform]
+        : LIBRARY_MAPPING_FIELDS[c.platform];
+    if (!spec) continue;
+    if (c.kind === "anime" && "kind" in spec && spec.kind !== "anime") {
+      continue;
+    }
+    const field = spec.field;
+    if (field === "mangabakaId") {
+      // String-id column — no integer gate (same as findLibraryMappingId).
+      const g = groups.get(`${c.kind}:${c.platform}`) ?? {
+        kind: c.kind,
+        platform: c.platform,
+        field,
+        ids: new Set<number | string>(),
+      };
+      g.ids.add(c.externalId);
+      groups.set(`${c.kind}:${c.platform}`, g);
+      continue;
+    }
+    const numeric = Number(c.externalId);
+    if (!Number.isInteger(numeric) || numeric <= 0) continue;
+    const g = groups.get(`${c.kind}:${c.platform}`) ?? {
+      kind: c.kind,
+      platform: c.platform,
+      field,
+      ids: new Set<number | string>(),
+    };
+    g.ids.add(numeric);
+    groups.set(`${c.kind}:${c.platform}`, g);
+  }
+
+  for (const g of groups.values()) {
+    try {
+      // Structurally identical findMany args; the generated delegates are
+      // nominal, so cast per call site.
+      const args = {
+        where: { [g.field]: { in: [...g.ids] } },
+        select: { id: true, [g.field]: true },
+      };
+      const rows = (await (g.kind === "manga"
+        ? prisma.mangaMapping.findMany(
+            args as Parameters<typeof prisma.mangaMapping.findMany>[0],
+          )
+        : prisma.animeMapping.findMany(
+            args as Parameters<typeof prisma.animeMapping.findMany>[0],
+          ))) as Array<{ id: string } & Record<string, unknown>>;
+      const byValue = new Map<unknown, string>();
+      for (const r of rows) byValue.set(r[g.field], r.id);
+      for (const id of g.ids) {
+        const hit = byValue.get(id);
+        if (hit != null) {
+          out.set(
+            libraryMappingCandidateKey(g.kind, g.platform, String(id)),
+            hit,
+          );
+        }
+      }
+    } catch {
+      // Mapping table not provisioned in this deployment → title fallback.
+    }
+  }
+  return out;
+}

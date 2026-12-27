@@ -8,6 +8,32 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.53] — 2026-12-18
+
+### Changed
+
+- **Import read-batching (MAL import perf).** A 2,643-title MAL import
+  took ~53 min (~1.2 s/title) because every item paid 2–5 pooler round
+  trips _before_ its two writes: a mapping findFirst (plus up to three
+  more through the Manami fallback), a matchKey findUnique, and — on
+  platform-id hits — another read. The reads are now bulk-prefetched per
+  batch:
+  - `bulkFindLibraryMappingIds` (mapping-resolver): one findMany per
+    (kind, platform) for every candidate triple (the item's own id plus
+    each Manami id), same null/unknown-platform/non-integer rules as the
+    per-item path, same failure-soft behavior on unprovisioned tables.
+  - `prefetchBatch` (import): one `libraryEntry.findMany` keyed by all
+    matchKeys the batch can produce (computed with the exact same
+    mappingId + Manami-canonical expression ingestItem uses).
+  - `ingestItem` consults the prefetched maps when provided (single-item
+    callers unchanged); a matchKey already ingested this batch bypasses
+    the prefetch and live-reads, keeping in-batch synonym-merge semantics
+    identical.
+  - Wired into both `runPlatformImport` and `runFileImport`.
+  - Per-item cost is now the two unavoidable writes (snapshot upsert +
+    canonical merge); expected drop on a high-RTT deployment is roughly
+    50–60% of wall time. Verified: 149/149 tests, full gates green.
+
 ## [0.0.52] — 2026-12-18
 
 ### Added
