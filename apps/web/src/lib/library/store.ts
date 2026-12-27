@@ -656,7 +656,7 @@ export async function ingestProgress(
     episode: mutation.set.episode ?? null,
     chapter: mutation.set.chapter ?? null,
     volume: mutation.set.volume ?? null,
-    score: null,
+    score: mutation.set.score ?? null,
     progressAt: mutation.updatedAt,
     altIds: {},
   };

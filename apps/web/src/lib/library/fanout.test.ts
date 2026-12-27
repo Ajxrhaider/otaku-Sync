@@ -50,6 +50,7 @@ const animeEntry = {
   episode: 7,
   chapter: null,
   volume: null,
+  score: 8.5,
   progressSource: "anilist",
   updatedAt: new Date("2026-12-01T00:00:00Z"),
   platformIds: { anilist: "100", myanimelist: "200", kitsu: "300" },
@@ -59,7 +60,11 @@ describe("fanoutMutation", () => {
   it("builds an episode set for anime and chapter/volume for manga", () => {
     const anime = fanoutMutation(animeEntry, "myanimelist", "200");
     assert.equal(anime.kind, "anime");
-    assert.deepEqual(anime.set, { episode: 7, status: "watching" });
+    assert.deepEqual(anime.set, {
+      episode: 7,
+      status: "watching",
+      score: 8.5,
+    });
 
     const manga = fanoutMutation(
       { ...animeEntry, kind: "manga", chapter: 12, volume: 2 },
@@ -67,12 +72,32 @@ describe("fanoutMutation", () => {
       "200",
     );
     assert.equal(manga.kind, "manga");
-    assert.deepEqual(manga.set, { chapter: 12, volume: 2, status: "watching" });
+    assert.deepEqual(manga.set, {
+      chapter: 12,
+      volume: 2,
+      status: "watching",
+      score: 8.5,
+    });
   });
 
   it("omits null progress fields (status-only is valid)", () => {
-    const m = fanoutMutation({ ...animeEntry, episode: null }, "kitsu", "300");
+    const m = fanoutMutation(
+      { ...animeEntry, episode: null, score: null },
+      "kitsu",
+      "300",
+    );
     assert.deepEqual(m.set, { status: "watching" });
+  });
+
+  it("carries the canonical score; omitted when unrated", () => {
+    const withScore = fanoutMutation(animeEntry, "kitsu", "300");
+    assert.equal(withScore.set.score, 8.5);
+    const unrated = fanoutMutation(
+      { ...animeEntry, score: null },
+      "kitsu",
+      "300",
+    );
+    assert.equal("score" in unrated.set, false);
   });
 });
 
@@ -122,10 +147,27 @@ describe("fanOutEntry", () => {
     const { registry, applied } = fakeRegistry({ myanimelist: "ok" });
     const results = await fanOutEntry(
       "u1",
-      { ...animeEntry, episode: null, status: null },
+      { ...animeEntry, episode: null, status: null, score: null },
       { registry },
     );
     assert.deepEqual(results, []);
     assert.deepEqual(applied, []);
+  });
+
+  it("still pushes a score-only fanout (unrated entries skip)", async () => {
+    const { registry, applied } = fakeRegistry({ myanimelist: "ok" });
+    const results = await fanOutEntry(
+      "u1",
+      {
+        ...animeEntry,
+        episode: null,
+        status: null,
+        platformIds: { myanimelist: "200" },
+      },
+      { registry },
+    );
+    assert.equal(results.length, 1);
+    assert.equal(results[0]?.ok, true);
+    assert.deepEqual(applied, ["myanimelist:200"]);
   });
 });

@@ -35,6 +35,7 @@ export function fanoutMutation(
     episode: number | null;
     chapter: number | null;
     volume: number | null;
+    score: number | null;
     progressSource: string;
     updatedAt: Date;
   },
@@ -51,6 +52,7 @@ export function fanoutMutation(
   }
   if (entry.status)
     set.status = entry.status as ProgressMutation["set"]["status"];
+  if (entry.score != null) set.score = entry.score;
 
   return {
     id: `fanout:${entry.id}:${platform}:${Date.now()}`,

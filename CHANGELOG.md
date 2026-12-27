@@ -8,6 +8,29 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.52] — 2026-12-18
+
+### Added
+
+- **Score push-out to providers.** Ratings are no longer local-only:
+  `ProgressMutation.set` gained a canonical `score` (0–10) and every write
+  adapter converts it to the provider scale.
+  - sync-core: `ProgressFields.score` (+ zod `0..10`, part of the
+    "at least one field" refine); the push dispatcher's scope=all ingest
+    now merges pushed scores into the canonical record too.
+  - Adapters: MAL form `score` (int 0–10), AniList `score` ×10 with
+    `scoreRawVariant: POINT_100` pinned (correct for users with POINT_10 /
+    POINT_5 display settings — matches the POINT_100 we read on import),
+    Kitsu `ratingTwenty` ×2 clamped 2..20 (unrated omitted — no 0-star),
+    Shikimori user_rate `score` int, MangaBaka `rating` ×100 (0 = unrated).
+    Simkl / MangaUpdates have no rating write in their push APIs — their
+    fanout simply skips the field, as with progress they can't write.
+  - Fan-out: `fanoutMutation` carries the canonical score to every mapped
+    platform (manual edit, conflict resolution, sync-push scope=all);
+    unrated entries push nothing.
+  - +4 builder tests (AniList/MAL/Shikimori/Kitsu scales) + fanout score
+    carry/skip tests; 143 → 149.
+
 ## [0.0.51] — 2026-12-18
 
 ### Added

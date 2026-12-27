@@ -88,6 +88,15 @@ export function buildAnilistPush(
     args.push("progressVolumes: $volumes");
     variables.volumes = set.volume;
   }
+  if (set.score !== undefined) {
+    // Raw scale pinned to POINT_100 so users with POINT_10/POINT_5 display
+    // settings still receive the same value we read back (score(format:
+    // POINT_100)).
+    varDecls.push("$score: Int");
+    args.push("score: $score");
+    args.push("scoreRawVariant: POINT_100");
+    variables.score = Math.round(set.score * 10);
+  }
   if (varDecls.length === 1) return null;
 
   const query = `mutation (${varDecls.join(", ")}) {

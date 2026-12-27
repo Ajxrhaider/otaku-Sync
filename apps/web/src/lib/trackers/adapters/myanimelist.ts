@@ -46,6 +46,7 @@ export function buildMalForm(
     const status = toProviderStatus("myanimelist", set.status, kind);
     if (status) body.set("status", status);
   }
+  if (set.score !== undefined) body.set("score", String(Math.round(set.score))); // MAL: int 0–10
   if (kind === "manga") {
     if (set.chapter !== undefined)
       body.set("num_chapters_read", String(set.chapter));

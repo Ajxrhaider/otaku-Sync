@@ -22,6 +22,17 @@ import { getValidKitsuToken } from "./kitsu-credentials";
 
 const JSONAPI = "application/vnd.api+json";
 
+/**
+ * Kitsu rates in whole stars 2–20 (ratingTwenty; 2 = one star). Canonical
+ * 0–10 → ×2, clamped into range. Unrated (0) → null: the caller omits the
+ * field (Kitsu has no "0 stars"); sub-star scores clamp up to one star.
+ * Pure: exported for unit tests.
+ */
+export function kitsuRatingTwenty(score: number): number | null {
+  if (!Number.isFinite(score) || score <= 0) return null;
+  return Math.min(20, Math.max(2, Math.round(score * 2)));
+}
+
 async function kitsuUserId(token: string): Promise<string | null> {
   const res = await providerFetch(`${KITSU_API_BASE}/users?filter[self]=true`, {
     headers: { Authorization: `Bearer ${token}`, Accept: JSONAPI },
@@ -111,6 +122,10 @@ export const kitsuAdapter: PlatformAdapter = {
     const attributes: Record<string, unknown> = {};
     const progress = kind === "manga" ? set.chapter : set.episode;
     if (progress !== undefined) attributes.progress = progress;
+    if (set.score !== undefined) {
+      const rating = kitsuRatingTwenty(set.score);
+      if (rating !== null) attributes.ratingTwenty = rating;
+    }
     if (set.status) {
       const status = toProviderStatus("kitsu", set.status, mutation.kind);
       if (status) attributes.status = status;

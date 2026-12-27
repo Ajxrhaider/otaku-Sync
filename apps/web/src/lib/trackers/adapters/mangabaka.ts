@@ -84,6 +84,10 @@ export const mangabakaAdapter: PlatformAdapter = {
     const body: Record<string, unknown> = {};
     if (set.chapter !== undefined) body.progress_chapter = set.chapter;
     if (set.volume !== undefined) body.progress_volume = set.volume;
+    if (set.score !== undefined) {
+      const rating = Math.round(set.score * 10); // MangaBaka: 0–100, 0 = unrated
+      if (rating > 0) body.rating = rating;
+    }
     if (set.status !== undefined) {
       const state = toProviderStatus("mangabaka", set.status, "manga");
       if (state) body.state = state;
