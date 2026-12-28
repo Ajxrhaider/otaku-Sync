@@ -8,6 +8,24 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.55] — 2026-12-28
+
+### Fixed
+
+- **CI `gates` job: generate the Prisma client before Preflight.** The
+  generated client (`packages/db/src/generated`) is gitignored, so on a
+  fresh checkout `pnpm install` alone leaves it absent and
+  `node scripts/doctor.mjs --ci` failed with "Prisma client not
+  generated" — every CI run since the client-generation check was added
+  died at Preflight (~40 s in, before type-check/lint/test/build ever
+  ran). The new explicit `pnpm db:generate` step sits between Install
+  dependencies and Preflight; turbo's `^db:generate` dependency still
+  covers the tasks that declare it. The `smoke` job needed no change
+  (`pnpm dev` → turbo `dev` dependsOn `^db:generate` — confirmed passing).
+- `.prettierignore`: exclude the untracked `.gh/` scratch directory
+  (local PR-body drafts) so local `format:check` gates can't be broken
+  by files CI never sees.
+
 ## [0.0.54] — 2026-12-27
 
 ### Added

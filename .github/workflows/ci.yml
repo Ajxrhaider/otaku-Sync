@@ -44,6 +44,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The generated Prisma client (packages/db/src/generated) is
+      # gitignored — a fresh install does NOT have it, and Preflight's
+      # doctor check fails without it. Generate explicitly here: turbo's
+      # ^db:generate dependency would do it for check-types/build, but
+      # Preflight runs BEFORE any of those tasks.
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
       # Preflight (env checks skipped via --ci: CI has no .env secrets for
       # this repo). Catches broken toolchains before the expensive steps.
       - name: Preflight
