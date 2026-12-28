@@ -8,6 +8,32 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.57] — 2026-12-28
+
+### Added
+
+- **Rating push-out completed — all 7 platforms now carry score edits.**
+  MangaUpdates and Simkl previously dropped `set.score` silently; both now
+  push ratings, closing the last two gaps in the 0–10 canonical scale.
+  - **MangaUpdates:** the OpenAPI-documented `PUT/DELETE /v1/series/{id}/rating`
+    (int 1–10, Bearer session). A score that rounds to ≥1 sets; 0 (or anything
+    rounding to 0) clears via DELETE — never by deleting the list record.
+    Rating-only mutations skip list endpoints entirely (one request, no
+    phantom list entries); `getProgress` reads the rating back so conflict
+    resolution sees remote scores.
+  - **Simkl:** `POST /sync/ratings` (`anime[]`, int 1–10) and
+    `POST /sync/ratings/remove` for score 0. Simkl accepts out-of-range
+    ratings **silently** (201 + `not_found[]`), so values are clamped
+    client-side and every response body is inspected — a dropped rating is
+    a `rejected` failure, never a false success. The watchlist read is now
+    skipped for status-only/rating-only mutations (one request fewer).
+- **GitHub Actions bumped to current majors:** `actions/checkout@v5`,
+  `actions/setup-node@v5` (clears the Node-20 deprecation annotations
+  noted as cosmetic in 0.0.55).
+- 6 new unit tests pin the conversion rules and wire shapes
+  (`ratings.test.ts`): set-vs-clear threshold, 1–10 clamps, both request
+  bodies.
+
 ## [0.0.56] — 2026-12-28
 
 ### Added

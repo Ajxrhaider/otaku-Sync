@@ -1,9 +1,14 @@
-// MangaUpdates sync-push adapter — v1 lists/series endpoints.
+// MangaUpdates sync-push adapter — v1 lists/series + series rating endpoints.
 //
 // Contract source: Mihon's MangaUpdatesApi.kt (the reference MU client):
 //   GET  /v1/lists/series/{id}          → {list_id, status:{chapter, volume}}
 //   POST /v1/lists/series               → body: [{series:{id}, list_id}]        (create)
 //   POST /v1/lists/series/update        → body: [{series:{id}, list_id, status}] (update)
+// Plus the OpenAPI-documented user rating (int 1–10, independent of lists):
+//   GET    /v1/series/{id}/rating       → {rating}   (user's own rating)
+//   PUT    /v1/series/{id}/rating       → {rating}   (set / overwrite)
+//   DELETE /v1/series/{id}/rating                    (clear; never deletes
+//   the list record — the library entry itself is never touched to unrated)
 // List ids: 0 Reading / 1 Wish / 2 Complete / 3 Unfinished / 4 On Hold
 // (MU_LIST_IDS in status-maps.ts). Auth = session JWT from
 // PUT /account/login (lib/mangaupdates.ts) + the mandatory identifying
@@ -98,6 +103,43 @@ export function buildMuUpdateBody(
   return updateBody;
 }
 
+/**
+ * Rating intent from a canonical 0–10 score: >0 (rounding to ≥1) sets,
+ * anything else clears. MU ratings are whole numbers 1–10; a score that
+ * rounds to 0 reads as "unrated" rather than a forced 1. Pure: exported
+ * for unit tests.
+ */
+export function muRatingAction(
+  score: number | undefined,
+): "set" | "clear" | null {
+  if (score === undefined || !Number.isFinite(score)) return null;
+  return Math.round(score) >= 1 ? "set" : "clear";
+}
+
+/** Canonical score → MU rating int (1–10, clamped). Pure: for unit tests. */
+export function muRatingValue(score: number): number {
+  return Math.min(10, Math.max(1, Math.round(score)));
+}
+
+/**
+ * GET /series/{id}/rating readback — the user's own rating (1–10) or null
+ * when unrated / the endpoint refuses. One extra request per remote read;
+ * ratings ride alongside list state so conflict resolution sees them.
+ */
+async function getUserRating(
+  token: string,
+  seriesId: number,
+): Promise<number | null> {
+  const res = await providerFetch(
+    `${MANGAUPDATES_API_BASE}/series/${seriesId}/rating`,
+    { headers: mangaupdatesHeaders(token) },
+  );
+  if (!res.ok) return null;
+  const json = res.json as Record<string, unknown> | null;
+  if (!json || typeof json.rating !== "number" || json.rating < 1) return null;
+  return json.rating;
+}
+
 export const mangaupdatesAdapter: PlatformAdapter = {
   platform: "mangaupdates",
   auth: "session-cookie",
@@ -120,6 +162,8 @@ export const mangaupdatesAdapter: PlatformAdapter = {
       set.chapter = item.status.chapter;
     if (typeof item.status?.volume === "number")
       set.volume = item.status.volume;
+    const rating = await getUserRating(token, seriesId);
+    if (rating !== null) set.score = rating;
     if (Object.keys(set).length === 0) return null;
     return remoteMutation("mangaupdates", externalId, "manga", set);
   },
@@ -136,64 +180,106 @@ export const mangaupdatesAdapter: PlatformAdapter = {
     if (!Number.isInteger(seriesId) || seriesId <= 0)
       return fail("bad-external-id");
     const { set } = mutation;
-    if (
-      set.status === undefined &&
-      set.chapter === undefined &&
-      set.volume === undefined
-    ) {
+    const touchesList =
+      set.status !== undefined ||
+      set.chapter !== undefined ||
+      set.volume !== undefined;
+    const ratingAction = muRatingAction(set.score);
+    if (!touchesList && !ratingAction) {
       return fail("nothing-to-set");
     }
-
-    const existing = await getListItem(token, seriesId);
-    const listId = muListId(set, existing);
 
     const headers: Record<string, string> = {
       ...(mangaupdatesHeaders(token) as Record<string, string>),
       "Content-Type": "application/json",
     };
 
-    if (!existing) {
-      // Create only carries the list — a progress payload needs a follow-up
-      // update (Mihon's bind → update sequence).
-      const create = await providerFetch(
-        `${MANGAUPDATES_API_BASE}/lists/series`,
-        {
-          method: "POST",
-          headers,
-          body: [{ series: { id: seriesId }, list_id: listId }],
-        },
+    // 1) List membership + progress (skipped entirely by score-only
+    //    mutations — rating never creates a list entry).
+    if (touchesList) {
+      const existing = await getListItem(token, seriesId);
+      const listId = muListId(set, existing);
+
+      if (!existing) {
+        // Create only carries the list — a progress payload needs a follow-up
+        // update (Mihon's bind → update sequence).
+        const create = await providerFetch(
+          `${MANGAUPDATES_API_BASE}/lists/series`,
+          {
+            method: "POST",
+            headers,
+            body: [{ series: { id: seriesId }, list_id: listId }],
+          },
+        );
+        if (create.status === 401) return fail("unauthorized");
+        if (create.status === 412) return fail("throttled");
+        if (!create.ok) {
+          console.error(
+            "[sync-push] MU create rejected:",
+            create.status,
+            create.text.slice(0, 300),
+          );
+          return fail("rejected");
+        }
+      }
+
+      // Update rides an existing list item, or any explicit progress.
+      if (existing || set.chapter !== undefined || set.volume !== undefined) {
+        const updateBody = buildMuUpdateBody(seriesId, listId, set, existing);
+
+        const update = await providerFetch(
+          `${MANGAUPDATES_API_BASE}/lists/series/update`,
+          { method: "POST", headers, body: [updateBody] },
+        );
+        if (update.status === 401) return fail("unauthorized");
+        if (update.status === 412) return fail("throttled");
+        if (!update.ok) {
+          console.error(
+            "[sync-push] MU update rejected:",
+            update.status,
+            update.text.slice(0, 300),
+          );
+          return fail("rejected");
+        }
+      }
+    }
+
+    // 2) Rating → PUT /series/{id}/rating (int 1–10) or DELETE to clear.
+    //    Independent of list membership, so a rating-only mutation is a
+    //    single request and never touches reading lists.
+    if (ratingAction === "set") {
+      const rating = muRatingValue(set.score as number);
+      const res = await providerFetch(
+        `${MANGAUPDATES_API_BASE}/series/${seriesId}/rating`,
+        { method: "PUT", headers, body: { rating } },
       );
-      if (create.status === 401) return fail("unauthorized");
-      if (create.status === 412) return fail("throttled");
-      if (!create.ok) {
+      if (res.status === 401) return fail("unauthorized");
+      if (res.status === 412) return fail("throttled");
+      if (!res.ok) {
         console.error(
-          "[sync-push] MU create rejected:",
-          create.status,
-          create.text.slice(0, 300),
+          "[sync-push] MU rating rejected:",
+          res.status,
+          res.text.slice(0, 300),
         );
         return fail("rejected");
       }
-      if (set.chapter === undefined && set.volume === undefined) {
-        return ok(String(seriesId));
+    } else if (ratingAction === "clear") {
+      const res = await providerFetch(
+        `${MANGAUPDATES_API_BASE}/series/${seriesId}/rating`,
+        { method: "DELETE", headers },
+      );
+      if (res.status === 401) return fail("unauthorized");
+      if (res.status === 412) return fail("throttled");
+      if (!res.ok) {
+        console.error(
+          "[sync-push] MU rating clear rejected:",
+          res.status,
+          res.text.slice(0, 300),
+        );
+        return fail("rejected");
       }
     }
 
-    const updateBody = buildMuUpdateBody(seriesId, listId, set, existing);
-
-    const update = await providerFetch(
-      `${MANGAUPDATES_API_BASE}/lists/series/update`,
-      { method: "POST", headers, body: [updateBody] },
-    );
-    if (update.status === 401) return fail("unauthorized");
-    if (update.status === 412) return fail("throttled");
-    if (!update.ok) {
-      console.error(
-        "[sync-push] MU update rejected:",
-        update.status,
-        update.text.slice(0, 300),
-      );
-      return fail("rejected");
-    }
     return ok(String(seriesId));
   },
 };
