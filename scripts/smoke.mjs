@@ -22,6 +22,7 @@ const CHECKS = [
   ["GET", "/dashboard", 307, "dashboard redirects signed-out users"],
   ["GET", "/settings", 307, "settings redirects signed-out users"],
   ["GET", "/library", 307, "library redirects signed-out users"],
+  ["GET", "/discover", 307, "discover redirects signed-out users"],
   ["GET", "/status", 200, "status page renders (live probes degrade)"],
   ["DELETE", "/api/credentials", 401, "disconnect guarded when logged out"],
   ["POST", "/api/credentials/test", 401, "connection test guarded when logged out"],

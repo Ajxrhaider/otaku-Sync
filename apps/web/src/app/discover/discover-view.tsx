@@ -8,7 +8,7 @@
 // is now a first-class record with the quick status/progress controls
 // waiting on /library. Failures land in the notice bar; one add at a
 // time per card (busyId), never one add for the whole page.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CatalogItem } from "@/lib/catalog/anilist";
 import { onCoverError } from "@/lib/cover-placeholder";
@@ -37,45 +37,56 @@ export function DiscoverView() {
 
   // Debounced search: 400ms after typing settles, ≥2 chars, latest
   // keystrokes win (reqSeq drops stale responses arriving out of order).
+  // Shared by the debounce timer AND the form's Enter/submit path so
+  // pressing Enter searches immediately (the pending debounce is
+  // cancelled; any in-flight debounce response is dropped by the seq
+  // guard because submit's request is newer).
+  const runSearch = useCallback(async (raw: string, k: "anime" | "manga") => {
+    const q = raw.trim();
+    if (q.length < 2) {
+      setItems([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const seq = ++reqSeq.current;
+    try {
+      const res = await fetch(
+        `/api/catalog/search?q=${encodeURIComponent(q)}&type=${k}`,
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        items?: CatalogItem[];
+        error?: string;
+      };
+      if (seq !== reqSeq.current) return; // stale — a newer search won
+      if (res.ok) {
+        setItems(data.items ?? []);
+        setNotice(null);
+      } else {
+        setItems([]);
+        setNotice(data.error ?? "Search failed");
+      }
+    } catch {
+      if (seq === reqSeq.current) {
+        setItems([]);
+        setNotice("Search failed — check your connection");
+      }
+    } finally {
+      if (seq === reqSeq.current) setSearching(false);
+    }
+  }, []);
+
+  // The pending debounce timer lives in a ref so Enter/submit can cancel
+  // it — otherwise the 400ms timer fires right after the manual search.
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const q = query.trim();
     // Every setState lives INSIDE the timer callback — React's
     // hooks lint forbids synchronous setState in the effect body.
-    const timer = setTimeout(async () => {
-      if (q.length < 2) {
-        setItems([]);
-        setSearching(false);
-        return;
-      }
-      setSearching(true);
-      const seq = ++reqSeq.current;
-      try {
-        const res = await fetch(
-          `/api/catalog/search?q=${encodeURIComponent(q)}&type=${kind}`,
-        );
-        const data = (await res.json().catch(() => ({}))) as {
-          items?: CatalogItem[];
-          error?: string;
-        };
-        if (seq !== reqSeq.current) return; // stale — a newer search won
-        if (res.ok) {
-          setItems(data.items ?? []);
-          setNotice(null);
-        } else {
-          setItems([]);
-          setNotice(data.error ?? "Search failed");
-        }
-      } catch {
-        if (seq === reqSeq.current) {
-          setItems([]);
-          setNotice("Search failed — check your connection");
-        }
-      } finally {
-        if (seq === reqSeq.current) setSearching(false);
-      }
-    }, 400);
+    const timer = setTimeout(() => void runSearch(q, kind), 400);
+    debounceRef.current = timer;
     return () => clearTimeout(timer);
-  }, [query, kind]);
+  }, [query, kind, runSearch]);
 
   /** Add one catalog result to the library (one card at a time). */
   async function addTitle(item: CatalogItem) {
@@ -111,8 +122,16 @@ export function DiscoverView() {
 
   return (
     <div>
-      {/* Search bar + kind toggle */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      {/* Search bar + kind toggle. A real form: Enter (or the button)
+          submits immediately instead of waiting out the 400ms debounce. */}
+      <form
+        className="flex flex-col sm:flex-row gap-3 mb-6"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (debounceRef.current) clearTimeout(debounceRef.current);
+          void runSearch(query, kind);
+        }}
+      >
         <div className="relative flex-1">
           <input
             type="search"
@@ -131,6 +150,12 @@ export function DiscoverView() {
             </span>
           )}
         </div>
+        <button
+          type="submit"
+          className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors sm:order-2"
+        >
+          Search
+        </button>
         <div
           role="group"
           aria-label="Catalog kind"
@@ -152,7 +177,7 @@ export function DiscoverView() {
             </button>
           ))}
         </div>
-      </div>
+      </form>
 
       {/* Notice bar — add results and upstream errors */}
       {notice && (
