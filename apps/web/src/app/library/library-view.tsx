@@ -380,6 +380,15 @@ export function LibraryView({
   const [importing, setImporting] = useState(false);
   const [resolveBusy, setResolveBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // ── Bulk selection mode ────────────────────────────────────────────────
+  // Checkbox per card → one bulk request (status/score only — progress is
+  // per-title by nature). Fan-out is skipped server-side for bulk (rate
+  // limits); the success notice says providers catch up on next sync.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState(""); // "" = keep current
+  const [bulkScore, setBulkScore] = useState(""); // "" = keep current
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Inline edit panel: one entry open at a time, values staged as
   // strings (input-friendly) and parsed back on save.
@@ -564,6 +573,53 @@ export function LibraryView({
       setNotice("Could not save the edit");
     } finally {
       setEditBusy(false);
+    }
+  }
+
+  /** Apply the bulk status/score to every selected entry (one request). */
+  async function applyBulk() {
+    const set: Record<string, unknown> = {};
+    if (bulkStatus) set.status = bulkStatus;
+    if (bulkScore.trim() !== "") {
+      const sc = Number(bulkScore);
+      if (!Number.isFinite(sc) || sc < 0 || sc > 10) {
+        setNotice("Bulk score must be between 0 and 10");
+        return;
+      }
+      set.score = sc;
+    }
+    if (Object.keys(set).length === 0) {
+      setNotice("Choose a status or a score to apply");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/library/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [...selectedIds], set }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        updated?: number;
+        results?: Array<{ ok: boolean }>;
+        error?: string;
+      };
+      if (res.ok) {
+        const failed = (data.results ?? []).filter((r) => !r.ok).length;
+        setNotice(
+          `Updated ${data.updated ?? 0} of ${selectedIds.size} selected` +
+            (failed > 0 ? ` — ${failed} failed` : "") +
+            ". Providers catch up on the next import or sync.",
+        );
+        setSelectedIds(new Set());
+        refresh();
+      } else {
+        setNotice(data.error ?? "Bulk edit failed");
+      }
+    } catch {
+      setNotice("Bulk edit failed — check your connection");
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -894,6 +950,23 @@ export function LibraryView({
         >
           Export JSON
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectMode((v) => !v);
+            setSelectedIds(new Set());
+            setBulkStatus("");
+            setBulkScore("");
+          }}
+          aria-pressed={selectMode}
+          className={`text-sm font-semibold rounded-lg px-4 py-2 transition-colors border ${
+            selectMode
+              ? "bg-indigo-950 border-indigo-700 text-indigo-200"
+              : "bg-gray-900 hover:bg-gray-800 border-gray-800 text-gray-300"
+          }`}
+        >
+          {selectMode ? "Exit select" : "Select"}
+        </button>
         <label
           className={`text-sm font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-lg px-4 py-2 transition-colors cursor-pointer ${
             importing ? "opacity-50 pointer-events-none" : ""
@@ -1117,6 +1190,67 @@ export function LibraryView({
         </div>
       </div>
 
+      {/* ── Bulk action bar (selection mode) ────────────────────────── */}
+      {selectMode && selectedIds.size > 0 && (
+        <div className="mb-6 bg-indigo-950/40 border border-indigo-800 rounded-xl p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold text-indigo-200">
+              {selectedIds.size} selected
+            </span>
+            <select
+              aria-label="Bulk status"
+              value={bulkStatus}
+              onChange={(ev) => setBulkStatus(ev.target.value)}
+              disabled={bulkBusy}
+              className="bg-gray-950 border border-gray-700 text-gray-200 text-xs rounded-lg px-2 py-1.5 [color-scheme:dark]"
+            >
+              <option value="">Status — keep current</option>
+              {["planned", "watching", "completed", "paused", "dropped"].map(
+                (s) => (
+                  <option key={s} value={s}>
+                    {statusLabel(s, "anime")}
+                  </option>
+                ),
+              )}
+            </select>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={0.5}
+              inputMode="decimal"
+              aria-label="Bulk score"
+              placeholder="Score (0–10)"
+              value={bulkScore}
+              onChange={(ev) => setBulkScore(ev.target.value)}
+              disabled={bulkBusy}
+              className="w-28 bg-gray-950 border border-gray-700 text-gray-200 text-xs rounded-lg px-2 py-1.5"
+            />
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulk()}
+              className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3 py-1.5 transition-colors disabled:opacity-50"
+            >
+              {bulkBusy ? "Applying…" : "Apply to selected"}
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => setSelectedIds(new Set())}
+              className="text-xs font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-1.5 transition-colors"
+            >
+              Clear selection
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] text-indigo-300/70">
+            Blank fields stay as they are. Bulk edits update your record;
+            providers catch up on the next import or sync (no per-provider
+            fan-out from a bulk click).
+          </p>
+        </div>
+      )}
+
       {/* ── Incremental window ─────────────────────────────────────── */}
       {filtered.length > visible.length && (
         <div className="flex items-center justify-center gap-3 mb-8">
@@ -1160,9 +1294,29 @@ export function LibraryView({
               {g.items.map((e) => (
                 <article
                   key={e.id}
-                  className="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5"
+                  className={`bg-gray-900 border rounded-xl p-4 sm:p-5 transition-colors ${
+                    selectedIds.has(e.id)
+                      ? "border-indigo-600 ring-1 ring-indigo-700"
+                      : "border-gray-800"
+                  }`}
                 >
                   <div className="flex flex-wrap items-start gap-3">
+                    {selectMode && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${e.title} for bulk edit`}
+                        checked={selectedIds.has(e.id)}
+                        onChange={(ev) =>
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (ev.target.checked) next.add(e.id);
+                            else next.delete(e.id);
+                            return next;
+                          })
+                        }
+                        className="mt-1 rounded accent-indigo-500 shrink-0"
+                      />
+                    )}
                     {/* Cover — provider CDNs are unbounded, so a plain
                         lazy <img> beats next/image's remote allowlist. */}
                     {e.coverUrl ? (

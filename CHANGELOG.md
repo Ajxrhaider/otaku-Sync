@@ -8,6 +8,50 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.56] — 2026-12-28
+
+### Added
+
+- **ZIP / File Manager deployment path (no SSH).**
+  - `deploy/package-zip.mjs` assembles a self-contained upload package
+    from a `deploy/build.sh` output: standalone server + pruned
+    node_modules + staged static/public + Passenger adapter + minimal
+    root package.json + this guide. Refuses to ship credentials, unsafe
+    or escaping symlinks.
+  - **Portability, verified at the binary level:** the bundle's only
+    native binaries are the two sharp variants; `objdump` shows
+    GLIBC ≤ 2.17 — they load on every standard cPanel host OS. Prisma 7
+    is pure TypeScript (no engine binary). Node itself is the host's
+    22.24.0.
+  - **Symlink correctness:** Next's standalone output emits some
+    node_modules links as absolute paths into the build machine — they
+    would dangle on any host. The packager rewrites every link to a
+    relative intra-tree path (pnpm resolution depends on them — a
+    dereferenced/materialized ZIP provably fails with `Cannot find
+module '@swc/helpers'`) and stores symlinks as symlinks. The built
+    package was validated end-to-end: ZIP → extract → boot through
+    `deploy/passenger.cjs` → landing 200, static asset 200, health JSON,
+    auth guards intact.
+  - **`DEPLOY-ZIP.md`:** the ordered no-SSH phases (upload/extract
+    outside the doc root, Setup Node.js App fields, env via UI or
+    File Manager-created `apps/web/.env.production`, Neon test branch +
+    schema push from the user's own machine, health-as-egress-verdict,
+    failure-signature table, rollback). Host compatibility that cannot
+    be proven from here is listed as explicit checks, not claims.
+
+### Added (UI)
+
+- **Library bulk actions.** A Select toggle on the toolbar puts
+  checkboxes on every card; the bulk bar applies one status and/or score
+  to the whole selection in a single request.
+  - `POST /api/library/bulk` — auth + trusted origin + 6/min rate limit +
+    100-entry cap + same field validation as single edits; per-entry
+    outcomes (one failure never stops the rest); canonical updates only —
+    no per-provider fan-out from a bulk click (the notice says providers
+    catch up on the next import/sync), protecting provider rate limits.
+  - Selected cards highlight; mobile: the bulk bar wraps, checkboxes
+    sized for touch.
+
 ## [0.0.55] — 2026-12-28
 
 ### Fixed
