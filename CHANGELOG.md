@@ -8,6 +8,31 @@ be real — never invented.
 
 ## [Unreleased]
 
+## [0.0.54] — 2026-12-27
+
+### Added
+
+- **Polish pass (UI + data portability).**
+  - CSV/JSON export and file import now carry `country` (2-letter ISO
+    origin) — closes the gap left when the column shipped: exports were
+    losing the field the Manhwa/Manhua refinement depends on. Import
+    coerces case (`kr` → `KR`) and rejects anything that isn't a 2-letter
+    code (imports as null, never bogus data); +1 test (150 total).
+  - Library toolbar shows a live "N of M titles match" summary (polite
+    aria-live) — the filters' effect is visible without scrolling to the
+    Load more block.
+  - Library sort gains "Oldest year" (ascending counterpart to "Newest
+    year"; unrated sort last).
+  - Discover search is a real form: Enter or the new Search button
+    submits immediately (the 400 ms debounce is cancelled; stale
+    in-flight responses still dropped by the request-sequence guard) —
+    the debounce keeps running for keystroke-as-you-type.
+
+### Changed
+
+- Smoke suite covers `/discover`'s signed-out redirect (was only covered
+  by the library check pattern).
+
 ## [0.0.53] — 2026-12-18
 
 ### Changed

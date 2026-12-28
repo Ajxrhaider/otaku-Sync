@@ -446,6 +446,8 @@ export function LibraryView({
           return (b.score ?? -1) - (a.score ?? -1);
         case "year":
           return (b.year ?? -1) - (a.year ?? -1);
+        case "yearAsc":
+          return (a.year ?? 9999) - (b.year ?? 9999);
         default:
           return b.updatedAt.localeCompare(a.updatedAt);
       }
@@ -975,6 +977,17 @@ export function LibraryView({
 
       {/* ── Filters ─────────────────────────────────────────────────── */}
       <div className="mb-6 bg-gray-900/60 border border-gray-800 rounded-xl p-4">
+        {/* Live counts: the filters' effect at a glance, without
+            scrolling to the bottom "Load more" block. */}
+        <p className="mb-3 text-xs text-gray-500" aria-live="polite">
+          <span className="font-semibold text-gray-300">{filtered.length}</span>{" "}
+          of{" "}
+          <span className="font-semibold text-gray-300">{entries.length}</span>{" "}
+          titles match
+          {page > 1 && filtered.length > visible.length
+            ? ` · showing first ${visible.length}`
+            : ""}
+        </p>
         {/* Grid (not flex): stacks 1-up on phones, 2/3/4-up as the
             viewport grows — predictable without media-query classes. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-end">
@@ -1085,6 +1098,7 @@ export function LibraryView({
               { value: "progress", label: "Most progress" },
               { value: "score", label: "Highest score" },
               { value: "year", label: "Newest year" },
+              { value: "yearAsc", label: "Oldest year" },
             ]}
           />
           <ToolbarSelect

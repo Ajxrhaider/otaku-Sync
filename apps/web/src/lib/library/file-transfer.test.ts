@@ -30,6 +30,7 @@ const sample: ExportSource = {
   season: "spring",
   year: 2011,
   format: "TV",
+  country: "JP",
   isAdult: false,
   coverUrl: "https://cdn.example/sg.jpg",
   platformIds: {
@@ -155,4 +156,23 @@ test("entryToRow never exports anime-planet's own id as an altId", () => {
   const row = entryToRow(sample);
   assert.equal(row.altIds.includes("anime-planet"), false);
   assert.equal(row.altIds.includes("file:anime"), false);
+});
+
+test("country column: exported, round-tripped, and coerced on import", () => {
+  // Export → import round-trip keeps the 2-letter code.
+  const { items } = parseImportText(entriesToCsv([sample]));
+  assert.equal(items[0]?.country, "JP");
+
+  // Import coercion: lower-case input is upper-cased…
+  const lower = rowToImportItem(
+    { kind: "manga", title: "Solo Leveling", country: "kr" },
+    0,
+  );
+  assert.equal(lower.item?.country, "KR");
+  // …and anything that isn't a 2-letter code imports as null.
+  const invalid = rowToImportItem(
+    { kind: "manga", title: "X", country: "Kore" },
+    0,
+  );
+  assert.equal(invalid.item?.country, null);
 });

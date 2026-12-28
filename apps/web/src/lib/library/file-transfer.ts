@@ -32,6 +32,7 @@ export const CSV_COLUMNS = [
   "season",
   "year",
   "format",
+  "country",
   "isAdult",
   "coverUrl",
   "altIds",
@@ -54,6 +55,7 @@ export interface ExportSource {
   season: string | null;
   year: number | null;
   format: string | null;
+  country: string | null;
   isAdult: boolean;
   coverUrl: string | null;
   platformIds: Record<string, string>;
@@ -77,6 +79,7 @@ export interface ExportRow {
   season: string | null;
   year: number | null;
   format: string | null;
+  country: string | null;
   isAdult: boolean;
   coverUrl: string | null;
   /** JSON object of cross-ids (all platforms except anime-planet itself). */
@@ -105,6 +108,7 @@ export function entryToRow(e: ExportSource): ExportRow {
     season: e.season,
     year: e.year,
     format: e.format,
+    country: e.country,
     isAdult: e.isAdult,
     coverUrl: e.coverUrl,
     altIds: Object.keys(alt).length > 0 ? JSON.stringify(alt) : "",
@@ -359,6 +363,11 @@ export function rowToImportItem(
   }
 
   const year = asNum(raw.year);
+  // Country of origin: 2-letter ISO codes only (AniList's vocabulary);
+  // anything else — "Kore", "South Korea", garbage — imports as null so
+  // the subtype refinement never gets a bogus input.
+  const countryRaw = asStr(raw.country).toUpperCase();
+  const country = /^[A-Z]{2}$/.test(countryRaw) ? countryRaw : null;
   const item: ImportedItem = {
     platform: "anime-planet",
     // Stable per title+kind: re-imports hit the same id-index key.
@@ -379,6 +388,7 @@ export function rowToImportItem(
     season,
     year: year === null ? null : Math.trunc(year),
     format: asStr(raw.format) || null,
+    country,
     coverUrl: asStr(raw.coverUrl) || null,
     altIds,
   };
