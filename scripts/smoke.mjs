@@ -36,6 +36,7 @@ const CHECKS = [
   ["POST", "/api/library/import", 401, "library import guarded when logged out"],
   ["POST", "/api/library/update", 401, "library update guarded when logged out"],
   ["POST", "/api/library/remove", 401, "library remove guarded when logged out"],
+  ["POST", "/api/library/bulk", 401, "library bulk edit guarded when logged out"],
   ["POST", "/api/sync/queue/flush", 401, "queue flush guarded when logged out"],
 ];
 
